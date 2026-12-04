@@ -1,11 +1,11 @@
 # `mcp-server-feraterra` — Polymarket & Hyperliquid Backtesting MCP Server
 
 [![MCP Server Stdio & C++23 Engine CI](https://github.com/FeraTerra/mcp-server-feraterra/actions/workflows/ci.yml/badge.svg)](https://github.com/FeraTerra/mcp-server-feraterra/actions/workflows/ci.yml)
-[![PyPI - mcp-server-feraterra](https://img.shields.io/pypi/v/mcp-server-feraterra.svg)](https://pypi.org/project/mcp-server-feraterra/)
+[![PyPI - feraterra](https://img.shields.io/pypi/v/feraterra.svg)](https://pypi.org/project/feraterra/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-emerald.svg)](LICENSE)
 
-<a href="https://glama.ai/mcp/servers/@FeraTerra/mcp-server-feraterra">
-  <img width="380" height="200" src="https://glama.ai/mcp/servers/@FeraTerra/mcp-server-feraterra/badge" alt="mcp-server-feraterra MCP server" />
+<a href="https://glama.ai/mcp/servers/FeraTerra/mcp-server-feraterra">
+  <img width="380" height="200" src="https://glama.ai/mcp/servers/FeraTerra/mcp-server-feraterra/badges/score.svg" alt="FeraTerra/mcp-server-feraterra MCP server" />
 </a>
 
 Model Context Protocol (`stdio` JSON-RPC 2.0) server giving **Claude Code**, **Cursor**, **Claude Desktop**, and **Windsurf** direct access to [**Fera Terra**](https://feraterra.app)'s local C++23 L3 FIFO order-book matching engine (`pip install feraterra`).
@@ -36,7 +36,11 @@ Add to `.cursor/mcp.json` or `claude_desktop_config.json`:
   "mcpServers": {
     "feraterra": {
       "command": "uvx",
-      "args": ["mcp-server-feraterra"]
+      "args": [
+        "--from",
+        "git+https://github.com/FeraTerra/mcp-server-feraterra.git",
+        "mcp-server-feraterra"
+      ]
     }
   }
 }
@@ -45,13 +49,13 @@ Add to `.cursor/mcp.json` or `claude_desktop_config.json`:
 ### Option B: Claude Code CLI
 
 ```bash
-claude mcp add feraterra -- uvx mcp-server-feraterra
+claude mcp add feraterra -- uvx --from git+https://github.com/FeraTerra/mcp-server-feraterra.git mcp-server-feraterra
 ```
 
-### Option C: `pip` Install
+### Option C: Local `pip` Install
 
 ```bash
-pip install mcp-server-feraterra
+pip install "git+https://github.com/FeraTerra/mcp-server-feraterra.git"
 mcp-server-feraterra
 ```
 
@@ -59,13 +63,13 @@ mcp-server-feraterra
 
 ## Glama MCP Server Listing & Online Inspector
 
-View [`mcp-server-feraterra` on Glama](https://glama.ai/mcp/servers/@FeraTerra/mcp-server-feraterra) to:
-- Browse the server's exposed JSON schemas, tool capabilities, and quality score.
-- Test the server online interactively using the [Glama MCP Inspector](https://glama.ai/mcp/inspector).
+View [`FeraTerra/mcp-server-feraterra` on Glama](https://glama.ai/mcp/servers/FeraTerra/mcp-server-feraterra) to:
+- Browse the server's exposed tools, schemas, and quality score.
+- Test the server online using the [MCP Inspector](https://glama.ai/mcp/inspector).
 
 ## Links
 
 - **Website & Interactive Sandbox:** [https://feraterra.app](https://feraterra.app)
-- **Execution Fee & Slippage Calculators:** [https://feraterra.app/tools](https://feraterra.app/tools)
+- **Free Execution Fee & Slippage Calculators:** [https://feraterra.app/tools](https://feraterra.app/tools)
 - **Polymarket Starter Repo:** [https://github.com/FeraTerra/polymarket-paper-trading](https://github.com/FeraTerra/polymarket-paper-trading)
 - **Hyperliquid Starter Repo:** [https://github.com/FeraTerra/hyperliquid-backtest-sim](https://github.com/FeraTerra/hyperliquid-backtest-sim)
