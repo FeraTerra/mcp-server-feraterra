@@ -1,8 +1,12 @@
 # `mcp-server-feraterra` — Polymarket & Hyperliquid Backtesting MCP Server
 
 [![MCP Server Stdio & C++23 Engine CI](https://github.com/FeraTerra/mcp-server-feraterra/actions/workflows/ci.yml/badge.svg)](https://github.com/FeraTerra/mcp-server-feraterra/actions/workflows/ci.yml)
-[![PyPI - feraterra](https://img.shields.io/pypi/v/feraterra.svg)](https://pypi.org/project/feraterra/)
+[![PyPI - mcp-server-feraterra](https://img.shields.io/pypi/v/mcp-server-feraterra.svg)](https://pypi.org/project/mcp-server-feraterra/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-emerald.svg)](LICENSE)
+
+<a href="https://glama.ai/mcp/servers/@FeraTerra/mcp-server-feraterra">
+  <img width="380" height="200" src="https://glama.ai/mcp/servers/@FeraTerra/mcp-server-feraterra/badge" alt="mcp-server-feraterra MCP server" />
+</a>
 
 Model Context Protocol (`stdio` JSON-RPC 2.0) server giving **Claude Code**, **Cursor**, **Claude Desktop**, and **Windsurf** direct access to [**Fera Terra**](https://feraterra.app)'s local C++23 L3 FIFO order-book matching engine (`pip install feraterra`).
 
@@ -21,9 +25,9 @@ Instead of letting coding agents validate trading bots with naive mid-price fill
 
 ---
 
-## Quick Setup
+## Quick Setup (`uvx` / Claude Code / Cursor)
 
-### Option A: One-Line `uvx` Config (Cursor / Claude Desktop)
+### Option A: Cursor / Claude Desktop JSON (`uvx`)
 
 Add to `.cursor/mcp.json` or `claude_desktop_config.json`:
 
@@ -32,11 +36,7 @@ Add to `.cursor/mcp.json` or `claude_desktop_config.json`:
   "mcpServers": {
     "feraterra": {
       "command": "uvx",
-      "args": [
-        "--from",
-        "git+https://github.com/FeraTerra/mcp-server-feraterra.git",
-        "mcp-server-feraterra"
-      ]
+      "args": ["mcp-server-feraterra"]
     }
   }
 }
@@ -45,27 +45,27 @@ Add to `.cursor/mcp.json` or `claude_desktop_config.json`:
 ### Option B: Claude Code CLI
 
 ```bash
-claude mcp add feraterra -- uvx --from git+https://github.com/FeraTerra/mcp-server-feraterra.git mcp-server-feraterra
+claude mcp add feraterra -- uvx mcp-server-feraterra
 ```
 
-### Option C: Local `pip` Install
+### Option C: `pip` Install
 
 ```bash
-pip install "git+https://github.com/FeraTerra/mcp-server-feraterra.git"
+pip install mcp-server-feraterra
 mcp-server-feraterra
 ```
 
 ---
 
-## Example Prompts Inside Cursor / Claude Code
+## Glama MCP Server Listing & Online Inspector
 
-- *"Run `feraterra_simulate_strategy` on `polymarket_news_shock` at `25ms` vs `160ms` cancel latency and explain why Naive Paper PnL diverges from L3 FIFO PnL."*
-- *"Write a wider inventory-skewing Polymarket market maker in `my_bot.py` and test it with `feraterra_replay_trace` until cancel-lag snipes drop below 5."*
-- *"Compare `half_spread_ticks=1` vs `half_spread_ticks=3` on Hyperliquid `whipsaw_funding_squeeze` using Fera Terra."*
+View [`mcp-server-feraterra` on Glama](https://glama.ai/mcp/servers/@FeraTerra/mcp-server-feraterra) to:
+- Browse the server's exposed JSON schemas, tool capabilities, and quality score.
+- Test the server online interactively using the [Glama MCP Inspector](https://glama.ai/mcp/inspector).
 
 ## Links
 
-- **Website & Interactive Playground:** [https://feraterra.app](https://feraterra.app)
-- **PyPI (`feraterra` C++23 Engine):** [https://pypi.org/project/feraterra/](https://pypi.org/project/feraterra/)
+- **Website & Interactive Sandbox:** [https://feraterra.app](https://feraterra.app)
+- **Execution Fee & Slippage Calculators:** [https://feraterra.app/tools](https://feraterra.app/tools)
 - **Polymarket Starter Repo:** [https://github.com/FeraTerra/polymarket-paper-trading](https://github.com/FeraTerra/polymarket-paper-trading)
 - **Hyperliquid Starter Repo:** [https://github.com/FeraTerra/hyperliquid-backtest-sim](https://github.com/FeraTerra/hyperliquid-backtest-sim)
