@@ -73,3 +73,5 @@ View [`FeraTerra/mcp-server-feraterra` on Glama](https://glama.ai/mcp/servers/Fe
 - **Free Execution Fee & Slippage Calculators:** [https://feraterra.app/tools](https://feraterra.app/tools)
 - **Polymarket Starter Repo:** [https://github.com/FeraTerra/polymarket-paper-trading](https://github.com/FeraTerra/polymarket-paper-trading)
 - **Hyperliquid Starter Repo:** [https://github.com/FeraTerra/hyperliquid-backtest-sim](https://github.com/FeraTerra/hyperliquid-backtest-sim)
+
+<!-- mcp-name: io.github.FeraTerra/mcp-server-feraterra -->
