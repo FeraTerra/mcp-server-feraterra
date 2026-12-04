@@ -10,7 +10,7 @@
   "packages": [
     {
       "registryType": "pypi",
-      "identifier": "feraterra",
+      "identifier": "mcp-server-feraterra",
       "version": "1.0.1",
       "transport": {
         "type": "stdio"
