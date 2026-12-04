@@ -1,0 +1,135 @@
+"""End-to-end stdio JSON-RPC 2.0 tests for mcp-server-feraterra."""
+
+from __future__ import annotations
+
+import json
+import os
+import pathlib
+import subprocess
+import sys
+import unittest
+
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+
+class TestFeraTerraMcpStdio(unittest.TestCase):
+    def test_stdio_lifecycle_and_cpp23_simulation(self) -> None:
+        env = dict(os.environ)
+        existing_pp = env.get("PYTHONPATH", "")
+        env["PYTHONPATH"] = f"{REPO_ROOT}{os.pathsep}{existing_pp}" if existing_pp else str(REPO_ROOT)
+
+        proc = subprocess.Popen(
+            [sys.executable, "-m", "feraterra_mcp"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            env=env,
+        )
+        assert proc.stdin is not None and proc.stdout is not None
+
+        def rpc(msg: dict) -> dict:
+            proc.stdin.write(json.dumps(msg) + "\n")
+            proc.stdin.flush()
+            line = proc.stdout.readline()
+            self.assertTrue(line, "Expected JSON-RPC response line on stdout")
+            return json.loads(line)
+
+        try:
+            init_resp = rpc(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "initialize",
+                    "params": {
+                        "protocolVersion": "2024-11-05",
+                        "capabilities": {},
+                        "clientInfo": {"name": "test-suite", "version": "1.0.0"},
+                    },
+                }
+            )
+            self.assertEqual(init_resp["result"]["serverInfo"]["name"], "mcp-server-feraterra")
+
+            # Notification must not emit a response
+            proc.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}) + "\n")
+            proc.stdin.flush()
+
+            ping_resp = rpc({"jsonrpc": "2.0", "id": 2, "method": "ping"})
+            self.assertEqual(ping_resp["result"], {})
+
+            tools_resp = rpc({"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
+            tool_names = [t["name"] for t in tools_resp["result"]["tools"]]
+            self.assertEqual(
+                tool_names,
+                [
+                    "feraterra_doctor",
+                    "feraterra_list_crash_packs",
+                    "feraterra_simulate_strategy",
+                    "feraterra_replay_trace",
+                ],
+            )
+
+            packs_resp = rpc(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 4,
+                    "method": "tools/call",
+                    "params": {"name": "feraterra_list_crash_packs", "arguments": {}},
+                }
+            )
+            self.assertFalse(packs_resp["result"]["isError"])
+            packs_data = json.loads(packs_resp["result"]["content"][0]["text"])
+            self.assertGreaterEqual(len(packs_data["crash_packs"]), 4)
+
+            sim_pm = rpc(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 5,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "feraterra_simulate_strategy",
+                        "arguments": {
+                            "scenario": "polymarket_news_shock",
+                            "steps": 45,
+                            "cancel_latency_ms": 140.0,
+                            "half_spread_ticks": 1,
+                        },
+                    },
+                }
+            )
+            self.assertFalse(sim_pm["result"]["isError"], sim_pm)
+            pm_summary = json.loads(sim_pm["result"]["content"][0]["text"])
+            self.assertEqual(pm_summary["venue"], "polymarket")
+            self.assertGreater(pm_summary["total_orders_submitted"], 0)
+
+            sim_hl = rpc(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 6,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "feraterra_simulate_strategy",
+                        "arguments": {
+                            "scenario": "whipsaw_funding_squeeze",
+                            "steps": 45,
+                            "cancel_latency_ms": 120.0,
+                            "half_spread_ticks": 1,
+                        },
+                    },
+                }
+            )
+            self.assertFalse(sim_hl["result"]["isError"], sim_hl)
+            hl_summary = json.loads(sim_hl["result"]["content"][0]["text"])
+            self.assertEqual(hl_summary["venue"], "hyperliquid")
+            self.assertGreater(hl_summary["total_orders_submitted"], 0)
+        finally:
+            proc.stdin.close()
+            proc.stdout.close()
+            if proc.stderr is not None:
+                proc.stderr.close()
+            proc.wait(timeout=10)
+
+
+if __name__ == "__main__":
+    unittest.main()

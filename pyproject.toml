@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mcp-server-feraterra"
+version = "1.0.1"
+description = "Model Context Protocol (MCP) stdio server for Fera Terra C++23 L3 FIFO Polymarket & Hyperliquid order-book backtesting"
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.11"
+authors = [
+    {name = "Fera Terra", email = "engineering@feraterra.app"},
+]
+keywords = [
+    "mcp",
+    "model-context-protocol",
+    "polymarket",
+    "hyperliquid",
+    "backtesting",
+    "orderbook",
+    "trading-bot",
+    "quant",
+    "cursor",
+    "claude-code",
+]
+dependencies = [
+    "feraterra>=1.0.1",
+]
+
+[project.urls]
+Homepage = "https://feraterra.app"
+Repository = "https://github.com/FeraTerra/mcp-server-feraterra"
+Documentation = "https://feraterra.app/guides"
+
+[project.scripts]
+mcp-server-feraterra = "feraterra_mcp.server:main"
+feraterra-mcp = "feraterra_mcp.server:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["feraterra_mcp*"]

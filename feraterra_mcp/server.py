@@ -1,0 +1,450 @@
+"""Stdlib-only JSON-RPC 2.0 MCP stdio server wrapping Fera Terra C++23 Shadow-CLOB."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import pathlib
+import subprocess
+import sys
+from typing import Any, Dict, List, Optional
+
+from arenatwin.cli import run_step_sequence_simulation
+from arenatwin.crash_packs import CrashPack, list_crash_packs
+from arenatwin.proxy_gateway import FaultInjectedError, SimulationSession
+from arenatwin.types import MarketSpec
+
+SERVER_NAME = "mcp-server-feraterra"
+SERVER_VERSION = "1.0.1"
+SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
+
+
+class _ConfigurableMakerBot:
+    """Built-in two-sided passive maker bot used by `feraterra_simulate_strategy`."""
+
+    def __init__(
+        self,
+        *,
+        half_spread_ticks: int = 1,
+        quote_size_lots: int = 50,
+        requote_threshold_ticks: int = 2,
+        max_inventory_lots: int = 400,
+    ) -> None:
+        self.half_spread_ticks = max(1, int(half_spread_ticks))
+        self.quote_size_lots = max(1, int(quote_size_lots))
+        self.requote_threshold_ticks = max(1, int(requote_threshold_ticks))
+        self.max_inventory_lots = max(1, int(max_inventory_lots))
+        self._bid_coid: Optional[str] = None
+        self._ask_coid: Optional[str] = None
+        self._quoted_mid_t: Optional[int] = None
+        self._seeded: set[int] = set()
+
+    def _inv_lots(self, session: SimulationSession, market_id: int) -> int:
+        total = 0
+        for fill in session.real_fills:
+            if fill.market_id == market_id:
+                total += fill.qty_lots if fill.side == "bid" else -fill.qty_lots
+        return total
+
+    def on_tick(
+        self,
+        session: SimulationSession,
+        spec: MarketSpec,
+        best_bid_usd: float,
+        best_ask_usd: float,
+        mid_usd: float,
+        step_idx: int,
+    ) -> None:
+        if spec.kind == "claim" and spec.venue == "polymarket" and spec.market_id not in self._seeded:
+            with contextlib.suppress(Exception):
+                session.split_claim_position(spec.symbol, spec.lots_to_size(max(self.max_inventory_lots, self.quote_size_lots * 4)))
+            self._seeded.add(spec.market_id)
+
+        for attr in ("_bid_coid", "_ask_coid"):
+            coid = getattr(self, attr)
+            if coid:
+                tr = session.orders_by_client_id.get(coid)
+                if tr is None or tr.status != "open":
+                    setattr(self, attr, None)
+
+        mid_t = spec.price_to_ticks(mid_usd)
+        if (
+            self._quoted_mid_t is not None
+            and abs(mid_t - self._quoted_mid_t) < self.requote_threshold_ticks
+            and (self._bid_coid is not None or self._ask_coid is not None)
+        ):
+            return
+
+        for coid in (self._bid_coid, self._ask_coid):
+            if coid is not None:
+                with contextlib.suppress(FaultInjectedError):
+                    session.cancel_order(client_order_id=coid)
+        self._bid_coid = None
+        self._ask_coid = None
+
+        inv = self._inv_lots(session, spec.market_id)
+        skew = int(round(-2.0 * (inv / max(1, self.max_inventory_lots))))
+        res_t = mid_t + skew
+        bid_t = max(1, res_t - self.half_spread_ticks)
+        ask_t = res_t + self.half_spread_ticks
+        if spec.kind == "claim":
+            ask_t = min(spec.claim_cap_ticks - 1, ask_t)
+        if ask_t <= bid_t:
+            ask_t = bid_t + 1
+
+        sz = spec.lots_to_size(self.quote_size_lots)
+        if inv < self.max_inventory_lots:
+            with contextlib.suppress(FaultInjectedError):
+                rb = session.submit_order(symbol=spec.symbol, side="bid", price_usd=spec.ticks_to_price(bid_t), size=sz, post_only=True)
+                if rb.get("ok"):
+                    self._bid_coid = str(rb["client_order_id"])
+        if inv > -self.max_inventory_lots:
+            with contextlib.suppress(FaultInjectedError):
+                ra = session.submit_order(symbol=spec.symbol, side="ask", price_usd=spec.ticks_to_price(ask_t), size=sz, post_only=True)
+                if ra.get("ok"):
+                    self._ask_coid = str(ra["client_order_id"])
+        self._quoted_mid_t = mid_t
+
+
+TOOLS: List[Dict[str, Any]] = [
+    {
+        "name": "feraterra_doctor",
+        "description": (
+            "Run <1s preflight diagnostics on the local Fera Terra C++23 Shadow-CLOB engine, "
+            "Python environment, license tier, and localhost proxy ports."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "feraterra_list_crash_packs",
+        "description": (
+            "List built-in deterministic microstructure stress scenarios for Polymarket and Hyperliquid "
+            "(flash crashes, macro news shocks, funding whipsaws, and liquidity vacuums)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "feraterra_simulate_strategy",
+        "description": (
+            "Execute a deterministic C++23 L3 FIFO vs. Naive Paper order-book simulation on Polymarket "
+            "or Hyperliquid and return PnL illusion gap, queue-blocked non-fills, cancel-lag snipes, and markouts."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "scenario": {
+                    "type": "string",
+                    "enum": [
+                        "polymarket_news_shock",
+                        "whipsaw_funding_squeeze",
+                        "flash_crash_5sigma",
+                        "liquidity_vacuum_cascade",
+                    ],
+                    "default": "polymarket_news_shock",
+                    "description": "Microstructure scenario to simulate.",
+                },
+                "steps": {
+                    "type": "integer",
+                    "minimum": 15,
+                    "maximum": 120,
+                    "default": 60,
+                    "description": "Number of 100ms order-book steps (15..120).",
+                },
+                "order_latency_ms": {
+                    "type": "number",
+                    "minimum": 0.0,
+                    "maximum": 2000.0,
+                    "default": 25.0,
+                    "description": "Simulated one-way order placement latency in milliseconds.",
+                },
+                "cancel_latency_ms": {
+                    "type": "number",
+                    "minimum": 0.0,
+                    "maximum": 5000.0,
+                    "default": 120.0,
+                    "description": "Simulated cancel round-trip latency in milliseconds.",
+                },
+                "half_spread_ticks": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50,
+                    "default": 1,
+                    "description": "Maker quote half-spread in ticks from reservation price.",
+                },
+                "quote_size_lots": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 5000,
+                    "default": 50,
+                    "description": "Order size per quote side in integer lots.",
+                },
+                "seed": {
+                    "type": "integer",
+                    "default": 42,
+                    "description": "Deterministic PRNG seed.",
+                },
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "feraterra_replay_trace",
+        "description": (
+            "Deterministically replay a recorded `.trace.jsonl` L2 + trade-sweep session against a custom "
+            "Python `--bot` file inside the C++23 L3 FIFO matching engine."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "trace_path": {
+                    "type": "string",
+                    "description": "Path to a `feraterra_l2_trace_v1` `.trace.jsonl` file.",
+                },
+                "bot_path": {
+                    "type": "string",
+                    "description": "Optional path to a Python module defining `ArenaTwinBot`.",
+                },
+                "order_latency_ms": {
+                    "type": "number",
+                    "minimum": 0.0,
+                    "default": 25.0,
+                },
+                "cancel_latency_ms": {
+                    "type": "number",
+                    "minimum": 0.0,
+                    "default": 120.0,
+                },
+            },
+            "required": ["trace_path"],
+            "additionalProperties": False,
+        },
+    },
+]
+
+
+def _call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
+    if name == "feraterra_doctor":
+        proc = subprocess.run(
+            [sys.executable, "-m", "feraterra", "doctor", "--json"],
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+        out = proc.stdout.strip() or proc.stderr.strip()
+        try:
+            payload = json.loads(out)
+        except Exception:
+            payload = {"exit_code": proc.returncode, "output": out}
+        return {"content": [{"type": "text", "text": json.dumps(payload, indent=2)}], "isError": proc.returncode != 0}
+
+    if name == "feraterra_list_crash_packs":
+        packs = list_crash_packs()
+        return {"content": [{"type": "text", "text": json.dumps({"crash_packs": packs}, indent=2)}], "isError": False}
+
+    if name == "feraterra_simulate_strategy":
+        scenario = str(arguments.get("scenario", "polymarket_news_shock"))
+        steps = max(15, min(120, int(arguments.get("steps", 60))))
+        order_ms = float(arguments.get("order_latency_ms", 25.0))
+        cancel_ms = float(arguments.get("cancel_latency_ms", 120.0))
+        half_spread = max(1, int(arguments.get("half_spread_ticks", 1)))
+        quote_lots = max(1, int(arguments.get("quote_size_lots", 50)))
+        seed = int(arguments.get("seed", 42))
+
+        pack = CrashPack.from_name(scenario, seed=seed, steps=steps)
+        bot = _ConfigurableMakerBot(
+            half_spread_ticks=half_spread,
+            quote_size_lots=quote_lots,
+            max_inventory_lots=max(200, quote_lots * 8),
+        )
+        with contextlib.redirect_stdout(io.StringIO()):
+            report = run_step_sequence_simulation(
+                scenario_name=scenario,
+                pack_spec=pack.spec,
+                crash_steps=pack.steps,
+                bot_instance=bot,
+                seed=seed,
+                order_latency_ms=order_ms,
+                cancel_latency_ms=cancel_ms,
+                require_ci=False,
+                use_crash_pack_gate=False,
+            )
+        summary = {
+            "scenario": report.scenario_name,
+            "venue": report.venue,
+            "symbols": report.symbols,
+            "steps": steps,
+            "order_latency_ms": report.order_latency_ms,
+            "cancel_latency_ms": report.cancel_latency_ms,
+            "total_orders_submitted": report.total_orders_submitted,
+            "naive_paper_fills": report.naive_paper_fills,
+            "real_fifo_fills": report.real_fifo_fills,
+            "queue_blocked_non_fills": report.queue_blocked_non_fills,
+            "cancel_lag_snipes": report.cancel_lag_snipes,
+            "naive_paper_net_pnl_usd": round(report.naive_paper_net_pnl_usd, 4),
+            "real_fifo_net_pnl_usd": round(report.real_fifo_net_pnl_usd, 4),
+            "backtest_illusion_gap_usd": round(report.backtest_illusion_gap_usd, 4),
+            "spread_capture_usd": round(report.spread_capture_usd, 4),
+            "adverse_selection_loss_usd": round(report.adverse_selection_loss_usd, 4),
+            "fees_paid_usd": round(report.fees_paid_usd, 4),
+            "top_blunders": [
+                {"category": b.category, "loss_usd": round(b.loss_usd, 4), "summary": b.summary}
+                for b in report.blunders[:5]
+            ],
+        }
+        return {"content": [{"type": "text", "text": json.dumps(summary, indent=2)}], "isError": False}
+
+    if name == "feraterra_replay_trace":
+        trace_path = pathlib.Path(str(arguments["trace_path"])).expanduser().resolve()
+        if not trace_path.is_file():
+            return {
+                "content": [{"type": "text", "text": f"Trace file not found: {trace_path}"}],
+                "isError": True,
+            }
+        order_ms = float(arguments.get("order_latency_ms", 25.0))
+        cancel_ms = float(arguments.get("cancel_latency_ms", 120.0))
+        cmd = [
+            sys.executable,
+            "-m",
+            "feraterra",
+            "replay",
+            "--trace",
+            str(trace_path),
+            "--order-latency-ms",
+            str(order_ms),
+            "--cancel-latency-ms",
+            str(cancel_ms),
+        ]
+        bot_path = arguments.get("bot_path")
+        if bot_path:
+            cmd.extend(["--bot", str(pathlib.Path(str(bot_path)).expanduser().resolve())])
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        text_out = (proc.stdout + "\n" + proc.stderr).strip()
+        return {"content": [{"type": "text", "text": text_out}], "isError": proc.returncode != 0}
+
+    raise KeyError(f"Unknown tool: {name}")
+
+
+def handle_rpc_request(msg: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    method = msg.get("method")
+    req_id = msg.get("id")
+    params = msg.get("params") or {}
+
+    # JSON-RPC notifications have no "id" and must not emit a response
+    if "id" not in msg:
+        return None
+
+    if method == "initialize":
+        requested_proto = str(params.get("protocolVersion") or "2024-11-05")
+        proto = requested_proto if requested_proto in SUPPORTED_PROTOCOLS else "2024-11-05"
+        return {
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "result": {
+                "protocolVersion": proto,
+                "capabilities": {"tools": {"listChanged": False}},
+                "serverInfo": {"name": SERVER_NAME, "version": SERVER_VERSION},
+            },
+        }
+
+    if method == "ping":
+        return {"jsonrpc": "2.0", "id": req_id, "result": {}}
+
+    if method == "tools/list":
+        return {"jsonrpc": "2.0", "id": req_id, "result": {"tools": TOOLS}}
+
+    if method == "resources/list":
+        return {"jsonrpc": "2.0", "id": req_id, "result": {"resources": []}}
+
+    if method == "prompts/list":
+        return {"jsonrpc": "2.0", "id": req_id, "result": {"prompts": []}}
+
+    if method == "tools/call":
+        tool_name = str(params.get("name") or "")
+        tool_args = params.get("arguments") or {}
+        if not isinstance(tool_args, dict):
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "error": {"code": -32602, "message": "Invalid arguments object"},
+            }
+        try:
+            result = _call_tool(tool_name, tool_args)
+            return {"jsonrpc": "2.0", "id": req_id, "result": result}
+        except KeyError as exc:
+            return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32601, "message": str(exc)}}
+        except Exception as exc:
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {
+                    "content": [{"type": "text", "text": f"Tool execution error: {exc}"}],
+                    "isError": True,
+                },
+            }
+
+    return {
+        "jsonrpc": "2.0",
+        "id": req_id,
+        "error": {"code": -32601, "message": f"Method not found: {method}"},
+    }
+
+
+def main() -> None:
+    stdin_buf = sys.stdin.buffer
+    stdout_buf = sys.stdout.buffer
+
+    while True:
+        raw_line = stdin_buf.readline()
+        if not raw_line:
+            break
+        stripped = raw_line.strip()
+        if not stripped:
+            continue
+
+        use_content_length = False
+        if stripped.lower().startswith(b"content-length:"):
+            use_content_length = True
+            length = int(stripped.split(b":", 1)[1].strip())
+            while True:
+                hdr = stdin_buf.readline()
+                if not hdr or hdr in (b"\r\n", b"\n"):
+                    break
+            body = stdin_buf.read(length)
+        else:
+            body = stripped
+
+        try:
+            msg = json.loads(body.decode("utf-8"))
+        except Exception as exc:
+            err = {
+                "jsonrpc": "2.0",
+                "id": None,
+                "error": {"code": -32700, "message": f"Parse error: {exc}"},
+            }
+            out_bytes = json.dumps(err, separators=(",", ":")).encode("utf-8")
+            stdout_buf.write(out_bytes + b"\n")
+            stdout_buf.flush()
+            continue
+
+        resp = handle_rpc_request(msg)
+        if resp is not None:
+            payload = json.dumps(resp, separators=(",", ":")).encode("utf-8")
+            if use_content_length:
+                header = f"Content-Length: {len(payload)}\r\n\r\n".encode("ascii")
+                stdout_buf.write(header + payload)
+            else:
+                stdout_buf.write(payload + b"\n")
+            stdout_buf.flush()
+
+
+if __name__ == "__main__":
+    main()
