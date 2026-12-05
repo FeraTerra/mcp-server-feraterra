@@ -2,6 +2,12 @@ name: Publish to Official MCP Registry
 
 on:
   workflow_dispatch:
+    inputs:
+      publish_to_pypi:
+        description: "Publish wheel/sdist to PyPI via OIDC Trusted Publisher"
+        required: false
+        type: boolean
+        default: false
   push:
     branches:
       - main
@@ -9,8 +15,32 @@ on:
       - "v*"
 
 jobs:
+  publish-pypi:
+    name: Publish mcp-server-feraterra to PyPI (OIDC)
+    if: inputs.publish_to_pypi == true || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    environment:
+      name: pypi
+      url: https://pypi.org/p/mcp-server-feraterra
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build sdist and wheel
+        run: |
+          python -m pip install --upgrade pip build
+          python -m build
+      - name: Publish to PyPI via OIDC
+        uses: pypa/gh-action-pypi-publish@release/v1
+
   publish-mcp:
     name: Build GHCR + MCPB & Publish via GitHub OIDC
+    needs: [publish-pypi]
+    if: always() && (needs.publish-pypi.result == 'success' || needs.publish-pypi.result == 'skipped')
     runs-on: ubuntu-24.04
     permissions:
       contents: write

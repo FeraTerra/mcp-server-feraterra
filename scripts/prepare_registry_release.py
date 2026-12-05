@@ -86,6 +86,24 @@ def assemble_server_json() -> None:
 
     print("Anonymous GHCR pullable:", oci_public)
     packages = []
+
+    pypi_live = False
+    try:
+        with urllib.request.urlopen("https://pypi.org/pypi/mcp-server-feraterra/1.0.2/json", timeout=8) as r_py:
+            pypi_live = r_py.status == 200
+    except Exception as exc:
+        print("PyPI check:", exc)
+
+    if pypi_live:
+        packages.append(
+            {
+                "registryType": "pypi",
+                "identifier": "mcp-server-feraterra",
+                "version": "1.0.2",
+                "transport": {"type": "stdio"},
+            }
+        )
+
     if oci_public:
         packages.append(
             {

@@ -1,3 +1,5 @@
+<!-- mcp-name: io.github.FeraTerra/mcp-server-feraterra -->
+
 # `mcp-server-feraterra` — Polymarket & Hyperliquid Backtesting MCP Server
 
 [![MCP Server Stdio & C++23 Engine CI](https://github.com/FeraTerra/mcp-server-feraterra/actions/workflows/ci.yml/badge.svg)](https://github.com/FeraTerra/mcp-server-feraterra/actions/workflows/ci.yml)
