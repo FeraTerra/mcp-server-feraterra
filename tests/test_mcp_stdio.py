@@ -67,6 +67,7 @@ class TestFeraTerraMcpStdio(unittest.TestCase):
                     "feraterra_list_crash_packs",
                     "feraterra_simulate_strategy",
                     "feraterra_replay_trace",
+                    "feraterra_import_trace",
                 ],
             )
 

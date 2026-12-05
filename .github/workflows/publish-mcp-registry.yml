@@ -18,7 +18,7 @@ jobs:
       id-token: write
     env:
       MCP_PUBLISHER_VERSION: v1.8.21
-      SERVER_VERSION: "1.0.1"
+      SERVER_VERSION: "1.0.2"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -42,7 +42,7 @@ jobs:
           docker push "${IMAGE}:${SERVER_VERSION}"
           docker push "${IMAGE}:latest"
 
-      - name: Build MCPB release bundle & upload to GitHub Release v1.0.1
+      - name: Build MCPB release bundle & upload to GitHub Release v1.0.2
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
@@ -74,7 +74,7 @@ jobs:
           tar xzf "$archive" mcp-publisher
           chmod +x mcp-publisher
           ./mcp-publisher login github-oidc
-          ./mcp-publisher publish || true
+          ./mcp-publisher publish
 
       - name: Verify live server entry in Official MCP Registry
         shell: bash
@@ -83,4 +83,4 @@ jobs:
           sleep 3
           curl -fsSL "https://registry.modelcontextprotocol.io/v0/servers?search=feraterra" > reg_check.json
           cat reg_check.json
-          python3 -c 'import json; d=json.load(open("reg_check.json")); assert len(d.get("servers", [])) >= 1, d; print("VERIFIED IN OFFICIAL MCP REGISTRY:", d["servers"][0]["server"]["name"])'
+          python3 -c 'import json; d=json.load(open("reg_check.json")); assert len(d.get("servers", [])) >= 1, d; s=d["servers"][0]["server"]; assert s["version"] == "1.0.2", s; assert len(s.get("remotes", [])) >= 1, s; print("VERIFIED IN OFFICIAL MCP REGISTRY:", s["name"], s["version"], s["remotes"])'

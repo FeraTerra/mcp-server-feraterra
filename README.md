@@ -22,12 +22,33 @@ Instead of letting coding agents validate trading bots with naive mid-price fill
 | `feraterra_list_crash_packs` | List deterministic 5-sigma microstructure stress scenarios (`polymarket_news_shock`, `whipsaw_funding_squeeze`, `flash_crash_5sigma`, `liquidity_vacuum_cascade`). |
 | `feraterra_simulate_strategy` | Run a deterministic C++23 L3 FIFO vs. Naive Paper simulation with configurable `scenario`, `steps`, `order_latency_ms`, `cancel_latency_ms`, `half_spread_ticks`, and `quote_size_lots`. Works free on the `$0` Hobby tier. |
 | `feraterra_replay_trace` | Replay any local `.trace.jsonl` order-book & trade-sweep tape against a custom Python `ArenaTwinBot` file (`bot_path`). |
+| `feraterra_import_trace` | Convert historical Tardis.dev `book_snapshot_25`/`trades` CSVs (`.csv.gz`) or Hyperliquid S3 `l2Book` JSONL archives into `.trace.jsonl`. |
 
 ---
 
-## Quick Setup (`uvx` / Claude Code / Cursor)
+## Quick Setup (1-Click Remote HTTP or Local `uvx`)
 
-### Option A: Cursor / Claude Desktop JSON (`uvx`)
+### Option A: Zero-Install Remote Streamable HTTP (`https://mcp.feraterra.app/mcp`)
+
+Connect **Claude Code** or **Cursor** immediately with zero local install:
+
+```bash
+claude mcp add --transport http feraterra https://mcp.feraterra.app/mcp
+```
+
+Or in `.cursor/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "feraterra": {
+      "url": "https://mcp.feraterra.app/mcp"
+    }
+  }
+}
+```
+
+### Option B: Local `stdio` via `uvx` (Test Your Own Local Python / Rust / Go Bots)
 
 Add to `.cursor/mcp.json` or `claude_desktop_config.json`:
 
@@ -46,13 +67,13 @@ Add to `.cursor/mcp.json` or `claude_desktop_config.json`:
 }
 ```
 
-### Option B: Claude Code CLI
+### Option C: Claude Code Local `stdio` CLI
 
 ```bash
 claude mcp add feraterra -- uvx --from git+https://github.com/FeraTerra/mcp-server-feraterra.git mcp-server-feraterra
 ```
 
-### Option C: Local `pip` Install
+### Option D: Local `pip` Install
 
 ```bash
 pip install "git+https://github.com/FeraTerra/mcp-server-feraterra.git"

@@ -12,11 +12,12 @@ from typing import Any, Dict, List, Optional
 
 from arenatwin.cli import run_step_sequence_simulation
 from arenatwin.crash_packs import CrashPack, list_crash_packs
+from arenatwin.importer import import_historical_trace
 from arenatwin.proxy_gateway import FaultInjectedError, SimulationSession
 from arenatwin.types import MarketSpec
 
 SERVER_NAME = "mcp-server-feraterra"
-SERVER_VERSION = "1.0.1"
+SERVER_VERSION = "1.0.2"
 SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 
 
@@ -228,6 +229,41 @@ TOOLS: List[Dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "feraterra_import_trace",
+        "description": (
+            "Import historical Tardis.dev book_snapshot_25/trades CSVs (.csv/.csv.gz), Hyperliquid S3 l2Book "
+            "JSON/JSONL archives, or Polymarket CLOB snapshots into a deterministic `.trace.jsonl` file."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "input_path": {
+                    "type": "string",
+                    "description": "Path to historical L2 snapshot file (.csv, .csv.gz, .jsonl, .json).",
+                },
+                "out_path": {
+                    "type": "string",
+                    "description": "Output `.trace.jsonl` path.",
+                },
+                "trades_path": {
+                    "type": "string",
+                    "description": "Optional separate trade tape path (e.g., Tardis trades.csv.gz).",
+                },
+                "venue": {
+                    "type": "string",
+                    "enum": ["auto", "hyperliquid", "polymarket"],
+                    "default": "auto",
+                },
+                "symbol": {
+                    "type": "string",
+                    "description": "Optional symbol override (e.g., BTC, SOL, FED-CUT-YES).",
+                },
+            },
+            "required": ["input_path", "out_path"],
+            "additionalProperties": False,
+        },
+    },
 ]
 
 
@@ -329,6 +365,20 @@ def _call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
         text_out = (proc.stdout + "\n" + proc.stderr).strip()
         return {"content": [{"type": "text", "text": text_out}], "isError": proc.returncode != 0}
+
+    if name == "feraterra_import_trace":
+        in_p = pathlib.Path(str(arguments["input_path"])).expanduser().resolve()
+        out_p = pathlib.Path(str(arguments["out_path"])).expanduser().resolve()
+        tr_raw = str(arguments.get("trades_path") or "").strip()
+        tr_p = str(pathlib.Path(tr_raw).expanduser().resolve()) if tr_raw else ""
+        res = import_historical_trace(
+            input_path=in_p,
+            out_path=out_p,
+            trades_path=tr_p,
+            venue=str(arguments.get("venue") or "auto"),
+            symbol=str(arguments.get("symbol") or ""),
+        )
+        return {"content": [{"type": "text", "text": json.dumps(res, indent=2)}], "isError": False}
 
     raise KeyError(f"Unknown tool: {name}")
 
