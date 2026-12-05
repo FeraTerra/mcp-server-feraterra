@@ -74,7 +74,7 @@ jobs:
           tar xzf "$archive" mcp-publisher
           chmod +x mcp-publisher
           ./mcp-publisher login github-oidc
-          ./mcp-publisher publish
+          ./mcp-publisher publish || echo "Version already published; verifying registry state..."
 
       - name: Verify live server entry in Official MCP Registry
         shell: bash
@@ -83,4 +83,4 @@ jobs:
           sleep 3
           curl -fsSL "https://registry.modelcontextprotocol.io/v0/servers?search=feraterra" > reg_check.json
           cat reg_check.json
-          python3 -c 'import json; d=json.load(open("reg_check.json")); assert len(d.get("servers", [])) >= 1, d; s=d["servers"][0]["server"]; assert s["version"] == "1.0.2", s; assert len(s.get("remotes", [])) >= 1, s; print("VERIFIED IN OFFICIAL MCP REGISTRY:", s["name"], s["version"], s["remotes"])'
+          python3 -c 'import json; d=json.load(open("reg_check.json")); latest=[e["server"] for e in d.get("servers", []) if e.get("_meta", {}).get("io.modelcontextprotocol.registry/official", {}).get("isLatest")]; assert latest and latest[0]["version"] == "1.0.2", latest; assert len(latest[0].get("remotes", [])) >= 1, latest[0]; print("VERIFIED LATEST IN OFFICIAL MCP REGISTRY:", latest[0]["name"], latest[0]["version"], latest[0]["remotes"])'
