@@ -17,7 +17,7 @@ from arenatwin.proxy_gateway import FaultInjectedError, SimulationSession
 from arenatwin.types import MarketSpec
 
 SERVER_NAME = "mcp-server-feraterra"
-SERVER_VERSION = "1.0.2"
+SERVER_VERSION = "1.0.3"
 SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 
 

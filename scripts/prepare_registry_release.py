@@ -5,9 +5,12 @@ from __future__ import annotations
 import hashlib
 import json
 import sys
+import time
 import urllib.request
 import zipfile
 from pathlib import Path
+
+VERSION = "1.0.3"
 
 
 def build_mcpb() -> str:
@@ -15,7 +18,7 @@ def build_mcpb() -> str:
         "manifest_version": "0.2",
         "name": "mcp-server-feraterra",
         "display_name": "Fera Terra — Polymarket & Hyperliquid Orderbook Backtester",
-        "version": "1.0.2",
+        "version": VERSION,
         "description": "C++23 L3 FIFO orderbook backtester & paper-trading simulator for Polymarket and Hyperliquid.",
         "author": {
             "name": "Fera Terra",
@@ -34,8 +37,6 @@ def build_mcpb() -> str:
             "mcp_config": {
                 "command": "uvx",
                 "args": [
-                    "--from",
-                    "git+https://github.com/FeraTerra/mcp-server-feraterra.git",
                     "mcp-server-feraterra",
                 ],
             },
@@ -62,7 +63,7 @@ def build_mcpb() -> str:
 
 def assemble_server_json() -> None:
     sha = Path("mcpb.sha256").read_text(encoding="utf-8").strip()
-    mcpb_url = "https://github.com/FeraTerra/mcp-server-feraterra/releases/download/v1.0.2/mcp-server-feraterra.mcpb"
+    mcpb_url = f"https://github.com/FeraTerra/mcp-server-feraterra/releases/download/v{VERSION}/mcp-server-feraterra.mcpb"
 
     oci_public = False
     try:
@@ -73,7 +74,7 @@ def assemble_server_json() -> None:
         tok = json.loads(tok_raw).get("token", "")
         if tok:
             req = urllib.request.Request(
-                "https://ghcr.io/v2/feraterra/mcp-server-feraterra/manifests/1.0.2",
+                f"https://ghcr.io/v2/feraterra/mcp-server-feraterra/manifests/{VERSION}",
                 headers={
                     "Authorization": f"Bearer {tok}",
                     "Accept": "application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json",
@@ -88,18 +89,22 @@ def assemble_server_json() -> None:
     packages = []
 
     pypi_live = False
-    try:
-        with urllib.request.urlopen("https://pypi.org/pypi/mcp-server-feraterra/1.0.2/json", timeout=8) as r_py:
-            pypi_live = r_py.status == 200
-    except Exception as exc:
-        print("PyPI check:", exc)
+    for attempt in range(8):
+        try:
+            with urllib.request.urlopen(f"https://pypi.org/pypi/mcp-server-feraterra/{VERSION}/json", timeout=8) as r_py:
+                if r_py.status == 200:
+                    pypi_live = True
+                    break
+        except Exception as exc:
+            print(f"PyPI check attempt {attempt + 1}:", exc)
+        time.sleep(3)
 
     if pypi_live:
         packages.append(
             {
                 "registryType": "pypi",
                 "identifier": "mcp-server-feraterra",
-                "version": "1.0.2",
+                "version": VERSION,
                 "transport": {"type": "stdio"},
             }
         )
@@ -108,7 +113,7 @@ def assemble_server_json() -> None:
         packages.append(
             {
                 "registryType": "oci",
-                "identifier": "ghcr.io/feraterra/mcp-server-feraterra:1.0.2",
+                "identifier": f"ghcr.io/feraterra/mcp-server-feraterra:{VERSION}",
                 "transport": {"type": "stdio"},
             }
         )
@@ -122,7 +127,7 @@ def assemble_server_json() -> None:
     )
 
     data = json.loads(Path("server.json").read_text(encoding="utf-8"))
-    data["version"] = "1.0.2"
+    data["version"] = VERSION
     data["remotes"] = [
         {
             "type": "streamable-http",
