@@ -105,10 +105,9 @@ def assemble_server_json() -> None:
 
     data = json.loads(Path("server.json").read_text(encoding="utf-8"))
     data["packages"] = packages
-    Path("server.json").write_text(json.dumps(data, indent=2) + "
-", encoding="utf-8")
-    print("Final server.json:
-" + Path("server.json").read_text(encoding="utf-8"))
+    Path("server.json").write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    print("Final server.json:")
+    print(Path("server.json").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
