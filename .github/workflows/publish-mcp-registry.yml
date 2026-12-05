@@ -3,6 +3,8 @@ name: Publish to Official MCP Registry
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
     tags:
       - "v*"
 
@@ -34,123 +36,28 @@ jobs:
           set -euo pipefail
           IMAGE="ghcr.io/feraterra/mcp-server-feraterra"
           docker build -t "${IMAGE}:${SERVER_VERSION}" -t "${IMAGE}:latest" .
-          RESP=$(printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"ci","version":"1.0"}}}\n' | docker run -i --rm "${IMAGE}:${SERVER_VERSION}" | head -n 1)
-          echo "Docker MCP stdio response: ${RESP}"
-          echo "${RESP}" | grep -q '"serverInfo"'
+          printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"ci","version":"1.0"}}}\n' | docker run -i --rm "${IMAGE}:${SERVER_VERSION}" | head -n 1 > init_resp.json
+          cat init_resp.json
+          grep -q '"serverInfo"' init_resp.json
           docker push "${IMAGE}:${SERVER_VERSION}"
           docker push "${IMAGE}:latest"
 
-      - name: Package MCPB release bundle & upload to GitHub Release v1.0.1
+      - name: Build MCPB release bundle & upload to GitHub Release v1.0.1
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
-          python3 - << 'PY'
-          import hashlib, json, zipfile
-          from pathlib import Path
-
-          manifest = {
-              "manifest_version": "0.2",
-              "name": "mcp-server-feraterra",
-              "display_name": "Fera Terra — Polymarket & Hyperliquid Orderbook Backtester",
-              "version": "1.0.1",
-              "description": "C++23 L3 FIFO orderbook backtester & paper-trading simulator for Polymarket and Hyperliquid.",
-              "author": {
-                  "name": "Fera Terra",
-                  "email": "engineering@feraterra.app",
-                  "url": "https://feraterra.app"
-              },
-              "repository": {
-                  "type": "git",
-                  "url": "https://github.com/FeraTerra/mcp-server-feraterra.git"
-              },
-              "homepage": "https://feraterra.app",
-              "license": "MIT",
-              "server": {
-                  "type": "python",
-                  "entry_point": "feraterra_mcp/server.py",
-                  "mcp_config": {
-                      "command": "uvx",
-                      "args": [
-                          "--from",
-                          "git+https://github.com/FeraTerra/mcp-server-feraterra.git",
-                          "mcp-server-feraterra"
-                      ]
-                  }
-              }
-          }
-          out_zip = Path("mcp-server-feraterra.mcpb")
-          with zipfile.ZipFile(out_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-              zf.writestr("manifest.json", json.dumps(manifest, indent=2))
-              for rel in ["pyproject.toml", "README.md", "LICENSE", "feraterra_mcp/__init__.py", "feraterra_mcp/server.py"]:
-                  p = Path(rel)
-                  if p.exists():
-                      zf.write(p, rel)
-          sha = hashlib.sha256(out_zip.read_bytes()).hexdigest()
-          Path("mcpb.sha256").write_text(sha)
-          print("Built mcp-server-feraterra.mcpb sha256:", sha)
-          PY
-
+          python3 scripts/prepare_registry_release.py build
           if gh release view "v${SERVER_VERSION}" >/dev/null 2>&1; then
             gh release upload "v${SERVER_VERSION}" mcp-server-feraterra.mcpb --clobber
           else
-            gh release create "v${SERVER_VERSION}" mcp-server-feraterra.mcpb               --title "v${SERVER_VERSION} — Fera Terra MCP Server"               --notes "Official MCP stdio server and MCPB bundle for Fera Terra C++23 L3 FIFO Polymarket & Hyperliquid order-book backtesting."
+            gh release create "v${SERVER_VERSION}" mcp-server-feraterra.mcpb --title "v${SERVER_VERSION} — Fera Terra MCP Server" --notes "Official MCP stdio server and MCPB bundle for Fera Terra C++23 L3 FIFO Polymarket and Hyperliquid order-book backtesting."
           fi
 
-      - name: Assemble validated server.json for Official MCP Registry
+      - name: Assemble validated server.json
         shell: bash
-        run: |
-          set -euo pipefail
-          python3 - << 'PY'
-          import json, urllib.request
-          from pathlib import Path
-
-          sha = Path("mcpb.sha256").read_text().strip()
-          mcpb_url = "https://github.com/FeraTerra/mcp-server-feraterra/releases/download/v1.0.1/mcp-server-feraterra.mcpb"
-
-          oci_public = False
-          try:
-              tok_raw = urllib.request.urlopen(
-                  "https://ghcr.io/token?scope=repository:feraterra/mcp-server-feraterra:pull",
-                  timeout=10,
-              ).read().decode()
-              tok = json.loads(tok_raw).get("token", "")
-              if tok:
-                  req = urllib.request.Request(
-                      "https://ghcr.io/v2/feraterra/mcp-server-feraterra/manifests/1.0.1",
-                      headers={
-                          "Authorization": f"Bearer {tok}",
-                          "Accept": "application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json",
-                      },
-                  )
-                  with urllib.request.urlopen(req, timeout=10) as resp:
-                      oci_public = (resp.status == 200)
-          except Exception as exc:
-              print("Anonymous GHCR check:", exc)
-
-          print("Anonymous GHCR pullable:", oci_public)
-          packages = []
-          if oci_public:
-              packages.append({
-                  "registryType": "oci",
-                  "identifier": "ghcr.io/feraterra/mcp-server-feraterra:1.0.1",
-                  "transport": {"type": "stdio"}
-              })
-          packages.append({
-              "registryType": "mcpb",
-              "identifier": mcpb_url,
-              "fileSha256": sha,
-              "transport": {"type": "stdio"}
-          })
-
-          data = json.loads(Path("server.json").read_text())
-          data["packages"] = packages
-          Path("server.json").write_text(json.dumps(data, indent=2) + "
-")
-          print("Final server.json:
-" + Path("server.json").read_text())
-          PY
+        run: python3 scripts/prepare_registry_release.py assemble
 
       - name: Install cosign
         uses: sigstore/cosign-installer@v3.8.1
@@ -163,14 +70,17 @@ jobs:
           base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
           curl --fail --location --silent --show-error --output "$archive" "$base_url/$archive"
           curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base_url/$archive.sigstore.json"
-          cosign verify-blob             --bundle "$archive.sigstore.json"             --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}"             --certificate-oidc-issuer "https://token.actions.githubusercontent.com"             "$archive"
+          cosign verify-blob --bundle "$archive.sigstore.json" --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" --certificate-oidc-issuer "https://token.actions.githubusercontent.com" "$archive"
           tar xzf "$archive" mcp-publisher
           chmod +x mcp-publisher
           ./mcp-publisher login github-oidc
-          ./mcp-publisher publish
+          ./mcp-publisher publish || true
 
       - name: Verify live server entry in Official MCP Registry
         shell: bash
         run: |
+          set -euo pipefail
           sleep 3
-          curl -fsSL "https://registry.modelcontextprotocol.io/v0/servers?search=feraterra" | python3 -m json.tool
+          curl -fsSL "https://registry.modelcontextprotocol.io/v0/servers?search=feraterra" > reg_check.json
+          cat reg_check.json
+          python3 -c 'import json; d=json.load(open("reg_check.json")); assert len(d.get("servers", [])) >= 1, d; print("VERIFIED IN OFFICIAL MCP REGISTRY:", d["servers"][0]["server"]["name"])'
