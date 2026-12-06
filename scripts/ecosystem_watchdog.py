@@ -119,10 +119,11 @@ def main() -> int:
             if exc.code != 302:
                 failures.append(f"[go-redirect] {go_url} returned HTTP {exc.code}")
 
-    # 5. PyPI, Open VSX, and Official MCP Registry APIs
+    # 5. PyPI, npm, Open VSX, and Official MCP Registry APIs
     for reg_label, reg_url in [
         ("pypi-feraterra", "https://pypi.org/pypi/feraterra/json"),
         ("pypi-mcp", "https://pypi.org/pypi/mcp-server-feraterra/json"),
+        ("npm-mcp", "https://registry.npmjs.org/mcp-server-feraterra"),
         ("open-vsx", "https://open-vsx.org/api/FeraTerra/feraterra-quant"),
         ("mcp-registry", "https://registry.modelcontextprotocol.io/v0/servers?search=feraterra"),
     ]:
