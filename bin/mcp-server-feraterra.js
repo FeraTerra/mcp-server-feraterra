@@ -13,6 +13,7 @@
 
 const { spawnSync, spawn } = require("node:child_process");
 const readline = require("node:readline");
+const pkg = require("../package.json");
 
 const REMOTE_MCP_URL = process.env.FERATERRA_MCP_URL || "https://mcp.feraterra.app/mcp";
 
@@ -72,7 +73,7 @@ if (localPy) {
           headers: {
             "Content-Type": "application/json",
             "Accept": "application/json",
-            "User-Agent": "mcp-server-feraterra-npm/1.0.3",
+            "User-Agent": `mcp-server-feraterra-npm/${pkg.version || "1.0.5"}`,
           },
           body: trimmed,
         });

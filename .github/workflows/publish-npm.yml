@@ -2,6 +2,9 @@ name: Publish NPX Wrapper to npm
 
 on:
   workflow_dispatch:
+  push:
+    tags:
+      - "v*"
   release:
     types: [published]
 
@@ -25,12 +28,11 @@ jobs:
           OUT=$(printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"npm-ci","version":"1.0"}}}\n' | FERATERRA_MCP_FORCE_REMOTE=1 node bin/mcp-server-feraterra.js | head -n 1)
           echo "$OUT"
           echo "$OUT" | grep -q '"protocolVersion":"2025-06-18"'
-      - name: Publish to npm (granular NPM_TOKEN for initial release, or OIDC Trusted Publisher)
-        env:
-          NPM_TOKEN_SECRET: ${{ secrets.NPM_TOKEN }}
+      - name: Publish to npm via GitHub OIDC Trusted Publisher (idempotent)
         run: |
-          if [ -n "${NPM_TOKEN_SECRET:-}" ]; then
-            printf "//registry.npmjs.org/:_authToken=%s\n" "$NPM_TOKEN_SECRET" > ~/.npmrc
+          VER=$(node -p "require('./package.json').version")
+          if curl -fsSL "https://registry.npmjs.org/mcp-server-feraterra/${VER}" >/dev/null 2>&1; then
+            echo "mcp-server-feraterra@${VER} already published on npm; skipping."
+            exit 0
           fi
           npm publish --provenance --access public
-          rm -f ~/.npmrc

@@ -17,7 +17,7 @@ from arenatwin.proxy_gateway import FaultInjectedError, SimulationSession
 from arenatwin.types import MarketSpec
 
 SERVER_NAME = "mcp-server-feraterra"
-SERVER_VERSION = "1.0.3"
+SERVER_VERSION = "1.0.5"
 SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 
 
@@ -335,6 +335,13 @@ def _call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
                 {"category": b.category, "loss_usd": round(b.loss_usd, 4), "summary": b.summary}
                 for b in report.blunders[:5]
             ],
+            "interactive_tearsheet_url": (
+                f"https://feraterra.app/tearsheet?scenario={report.scenario_name}"
+                f"&cancel_ms={int(round(report.cancel_latency_ms))}"
+                f"&order_ms={int(round(report.order_latency_ms))}"
+                f"&spread={half_spread}"
+            ),
+            "ci_gate_and_historical_replay_pro": "https://feraterra.app/#pricing",
         }
         return {"content": [{"type": "text", "text": json.dumps(summary, indent=2)}], "isError": False}
 

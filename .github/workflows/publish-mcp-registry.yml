@@ -34,6 +34,8 @@ jobs:
           python -m build
       - name: Publish to PyPI via OIDC
         uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true
 
   publish-mcp:
     name: Build GHCR + MCPB & Publish via GitHub OIDC
@@ -46,7 +48,6 @@ jobs:
       id-token: write
     env:
       MCP_PUBLISHER_VERSION: v1.8.21
-      SERVER_VERSION: "1.0.3"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -62,6 +63,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          SERVER_VERSION=$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')
           IMAGE="ghcr.io/feraterra/mcp-server-feraterra"
           docker build -t "${IMAGE}:${SERVER_VERSION}" -t "${IMAGE}:latest" .
           printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"ci","version":"1.0"}}}\n' | docker run -i --rm "${IMAGE}:${SERVER_VERSION}" | head -n 1 > init_resp.json
@@ -70,20 +72,21 @@ jobs:
           docker push "${IMAGE}:${SERVER_VERSION}"
           docker push "${IMAGE}:latest"
 
-      - name: Build MCPB release bundle & upload to GitHub Release v1.0.2
+      - name: Build MCPB release bundle & upload to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
+          SERVER_VERSION=$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')
           python3 scripts/prepare_registry_release.py build
           if gh release view "v${SERVER_VERSION}" >/dev/null 2>&1; then
             gh release upload "v${SERVER_VERSION}" mcp-server-feraterra.mcpb --clobber
           else
-            gh release create "v${SERVER_VERSION}" mcp-server-feraterra.mcpb --title "v${SERVER_VERSION} — Fera Terra MCP Server" --notes "Official MCP stdio server and MCPB bundle for Fera Terra C++23 L3 FIFO Polymarket and Hyperliquid order-book backtesting."
+            gh release create "v${SERVER_VERSION}" mcp-server-feraterra.mcpb --title "v${SERVER_VERSION} — Fera Terra MCP Server" --notes "Official MCP stdio & NPX server and MCPB bundle for Fera Terra C++23 L3 FIFO Polymarket and Hyperliquid order-book backtesting."
           fi
 
-      - name: Assemble validated server.json
+      - name: Assemble validated server.json (waits for npm & PyPI propagation)
         shell: bash
         run: python3 scripts/prepare_registry_release.py assemble
 
@@ -108,7 +111,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          SERVER_VERSION=$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')
           sleep 3
           curl -fsSL "https://registry.modelcontextprotocol.io/v0/servers?search=feraterra" > reg_check.json
           cat reg_check.json
-          python3 -c 'import json; d=json.load(open("reg_check.json")); latest=[e["server"] for e in d.get("servers", []) if e.get("_meta", {}).get("io.modelcontextprotocol.registry/official", {}).get("isLatest")]; assert latest and latest[0]["version"] == "1.0.3", latest; assert len(latest[0].get("remotes", [])) >= 1, latest[0]; assert any(p.get("registryType") == "pypi" for p in latest[0].get("packages", [])), latest[0]; print("VERIFIED LATEST IN OFFICIAL MCP REGISTRY:", latest[0]["name"], latest[0]["version"], latest[0]["remotes"])'
+          python3 -c 'import json; ver=json.load(open("package.json"))["version"]; d=json.load(open("reg_check.json")); latest=[e["server"] for e in d.get("servers", []) if e.get("_meta", {}).get("io.modelcontextprotocol.registry/official", {}).get("isLatest")]; assert latest and latest[0]["version"] == ver, latest; pkgs={p.get("registryType") for p in latest[0].get("packages", [])}; assert "pypi" in pkgs and "npm" in pkgs, pkgs; print("VERIFIED LATEST IN OFFICIAL MCP REGISTRY:", latest[0]["name"], latest[0]["version"], pkgs, latest[0]["remotes"])'

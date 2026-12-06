@@ -1,14 +1,14 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.FeraTerra/mcp-server-feraterra",
-  "title": "Fera Terra — Polymarket & Hyperliquid Orderbook Backtester",
+  "title": "Fera Terra \u2014 Polymarket & Hyperliquid Orderbook Backtester",
   "description": "C++23 L3 FIFO orderbook backtester & paper-trading simulator for Polymarket and Hyperliquid.",
   "websiteUrl": "https://feraterra.app",
   "repository": {
     "url": "https://github.com/FeraTerra/mcp-server-feraterra",
     "source": "github"
   },
-  "version": "1.0.3",
+  "version": "1.0.5",
   "remotes": [
     {
       "type": "streamable-http",
@@ -17,16 +17,24 @@
   ],
   "packages": [
     {
+      "registryType": "npm",
+      "identifier": "mcp-server-feraterra",
+      "version": "1.0.5",
+      "transport": {
+        "type": "stdio"
+      }
+    },
+    {
       "registryType": "pypi",
       "identifier": "mcp-server-feraterra",
-      "version": "1.0.3",
+      "version": "1.0.5",
       "transport": {
         "type": "stdio"
       }
     },
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/feraterra/mcp-server-feraterra:1.0.3",
+      "identifier": "ghcr.io/feraterra/mcp-server-feraterra:1.0.5",
       "transport": {
         "type": "stdio"
       }
