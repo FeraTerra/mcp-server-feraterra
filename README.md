@@ -27,6 +27,8 @@ Instead of letting coding agents validate trading bots with naive mid-price fill
 | `feraterra_simulate_strategy` | Run a deterministic C++23 L3 FIFO vs. Naive Paper simulation with configurable `scenario`, `steps`, `order_latency_ms`, `cancel_latency_ms`, `half_spread_ticks`, and `quote_size_lots`. Works free on the `$0` Hobby tier. |
 | `feraterra_replay_trace` | Replay any local `.trace.jsonl` order-book & trade-sweep tape against a custom Python `ArenaTwinBot` file (`bot_path`). |
 | `feraterra_import_trace` | Convert historical Tardis.dev `book_snapshot_25`/`trades` CSVs (`.csv.gz`) or Hyperliquid S3 `l2Book` JSONL archives into `.trace.jsonl`. |
+| `feraterra_audit_wallet` | Audit any public Hyperliquid `0x` wallet address (zero keys) across real recent fills and 1-minute post-fill prices to quantify fee drag and 60-second stale-quote pick-off losses. |
+| `feraterra_optimize_spread` | Sweep passive maker half-spreads inside the C++23 L3 FIFO matching engine at a given cancel latency and rank which spread maximizes real net PnL. |
 
 ---
 
@@ -109,6 +111,7 @@ View [`FeraTerra/mcp-server-feraterra` on Glama](https://glama.ai/mcp/servers/Fe
 ## Links
 
 - **Website & Interactive Sandbox:** [https://feraterra.app](https://feraterra.app)
+- **Live Hyperliquid `0x` Wallet Audit:** [https://feraterra.app/audit](https://feraterra.app/audit)
 - **Free Execution Fee & Slippage Calculators:** [https://feraterra.app/tools](https://feraterra.app/tools)
 - **Cursor & Windsurf Extension (Open VSX):** [https://open-vsx.org/extension/FeraTerra/feraterra-quant](https://open-vsx.org/extension/FeraTerra/feraterra-quant)
 - **Polymarket Starter Repo:** [https://github.com/FeraTerra/polymarket-paper-trading](https://github.com/FeraTerra/polymarket-paper-trading)

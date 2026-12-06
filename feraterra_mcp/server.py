@@ -17,7 +17,7 @@ from arenatwin.proxy_gateway import FaultInjectedError, SimulationSession
 from arenatwin.types import MarketSpec
 
 SERVER_NAME = "mcp-server-feraterra"
-SERVER_VERSION = "1.0.5"
+SERVER_VERSION = "1.0.6"
 SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 
 
@@ -264,6 +264,59 @@ TOOLS: List[Dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "feraterra_audit_wallet",
+        "description": (
+            "Audit any public Hyperliquid 0x wallet address (zero keys required) across real recent fills "
+            "and 1-minute post-fill prices to quantify exchange fee drag and 60-second stale-quote pick-off losses."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "wallet": {
+                    "type": "string",
+                    "description": "42-character 0x Hyperliquid wallet address (or 'sample' to audit a live trader from BTC recentTrades).",
+                },
+                "max_fills": {
+                    "type": "integer",
+                    "minimum": 10,
+                    "maximum": 300,
+                    "default": 200,
+                },
+            },
+            "required": ["wallet"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "feraterra_optimize_spread",
+        "description": (
+            "Sweep passive maker half-spreads (in ticks) inside the C++23 L3 FIFO matching engine at a given "
+            "cancel latency and rank which spread maximizes real net FIFO PnL."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "scenario": {
+                    "type": "string",
+                    "enum": [
+                        "polymarket_news_shock",
+                        "whipsaw_funding_squeeze",
+                        "flash_crash_5sigma",
+                        "liquidity_vacuum_cascade",
+                    ],
+                    "default": "polymarket_news_shock",
+                },
+                "cancel_latency_ms": {
+                    "type": "number",
+                    "minimum": 0.0,
+                    "maximum": 400.0,
+                    "default": 140.0,
+                },
+            },
+            "additionalProperties": False,
+        },
+    },
 ]
 
 
@@ -386,6 +439,33 @@ def _call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
             symbol=str(arguments.get("symbol") or ""),
         )
         return {"content": [{"type": "text", "text": json.dumps(res, indent=2)}], "isError": False}
+
+    if name == "feraterra_audit_wallet":
+        from arenatwin.wallet_audit import audit_hyperliquid_wallet, fetch_sample_active_hyperliquid_wallet
+
+        raw_w = str(arguments.get("wallet") or "").strip()
+        if raw_w.lower() == "sample":
+            raw_w = fetch_sample_active_hyperliquid_wallet("BTC")
+        mf = max(10, min(300, int(arguments.get("max_fills", 200))))
+        rep = audit_hyperliquid_wallet(raw_w, max_fills=mf)
+        rep["interactive_audit_url"] = f"https://feraterra.app/audit?wallet={rep['wallet']}"
+        return {"content": [{"type": "text", "text": json.dumps(rep, indent=2)}], "isError": False}
+
+    if name == "feraterra_optimize_spread":
+        from arenatwin.live_tools import optimize_maker_grid
+
+        sc = str(arguments.get("scenario") or "polymarket_news_shock").strip()
+        cancel_ms = float(arguments.get("cancel_latency_ms", 140.0))
+        with contextlib.redirect_stdout(io.StringIO()):
+            opt = optimize_maker_grid(
+                run_sim_fn=run_step_sequence_simulation,
+                pack=sc,
+                spreads=(1, 2, 4, 6),
+                sizes_lots=(50,),
+                steps=60,
+                cancel_latency_ms=cancel_ms,
+            )
+        return {"content": [{"type": "text", "text": json.dumps(opt, indent=2)}], "isError": False}
 
     raise KeyError(f"Unknown tool: {name}")
 

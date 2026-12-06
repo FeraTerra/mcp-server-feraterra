@@ -68,6 +68,8 @@ class TestFeraTerraMcpStdio(unittest.TestCase):
                     "feraterra_simulate_strategy",
                     "feraterra_replay_trace",
                     "feraterra_import_trace",
+                    "feraterra_audit_wallet",
+                    "feraterra_optimize_spread",
                 ],
             )
 
