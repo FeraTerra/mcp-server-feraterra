@@ -81,7 +81,11 @@ if (localPy) {
         }
         const text = (await resp.text()).trim();
         if (text) {
-          process.stdout.write(text + "\n");
+          try {
+            process.stdout.write(JSON.stringify(JSON.parse(text)) + "\n");
+          } catch {
+            process.stdout.write(text.replace(/\r?\n/g, " ") + "\n");
+          }
         }
       } catch (err) {
         if (hasId) {
