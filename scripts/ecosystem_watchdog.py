@@ -135,6 +135,9 @@ def main() -> int:
         readme_txt = check_200(f"readme:{repo}", raw_readme_url).decode("utf-8", errors="replace")
         for url in set(re.findall(r"https://[A-Za-z0-9._~:/?#@!$&'*+,;=%-]+", readme_txt)):
             cleaned = url.rstrip(".,;:)`\"'>]")
+            if cleaned.startswith("https://www.npmjs.com/package/"):
+                pkg_slug = cleaned.removeprefix("https://www.npmjs.com/package/").strip("/")
+                cleaned = f"https://registry.npmjs.org/{pkg_slug}"
             if (
                 cleaned in checked_urls
                 or cleaned.startswith(SKIP_PREFIXES)
