@@ -3,6 +3,7 @@
 # `mcp-server-feraterra` — Polymarket & Hyperliquid Backtesting MCP Server
 
 [![MCP Server Stdio & C++23 Engine CI](https://github.com/FeraTerra/mcp-server-feraterra/actions/workflows/ci.yml/badge.svg)](https://github.com/FeraTerra/mcp-server-feraterra/actions/workflows/ci.yml)
+[![PyPI - mcp-server-feraterra](https://img.shields.io/pypi/v/mcp-server-feraterra.svg)](https://pypi.org/project/mcp-server-feraterra/)
 [![PyPI - feraterra](https://img.shields.io/pypi/v/feraterra.svg)](https://pypi.org/project/feraterra/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-emerald.svg)](LICENSE)
 
@@ -60,8 +61,6 @@ Add to `.cursor/mcp.json` or `claude_desktop_config.json`:
     "feraterra": {
       "command": "uvx",
       "args": [
-        "--from",
-        "git+https://github.com/FeraTerra/mcp-server-feraterra.git",
         "mcp-server-feraterra"
       ]
     }
@@ -72,13 +71,13 @@ Add to `.cursor/mcp.json` or `claude_desktop_config.json`:
 ### Option C: Claude Code Local `stdio` CLI
 
 ```bash
-claude mcp add feraterra -- uvx --from git+https://github.com/FeraTerra/mcp-server-feraterra.git mcp-server-feraterra
+claude mcp add feraterra -- uvx mcp-server-feraterra
 ```
 
 ### Option D: Local `pip` Install
 
 ```bash
-pip install "git+https://github.com/FeraTerra/mcp-server-feraterra.git"
+pip install mcp-server-feraterra
 mcp-server-feraterra
 ```
 
@@ -94,6 +93,7 @@ View [`FeraTerra/mcp-server-feraterra` on Glama](https://glama.ai/mcp/servers/Fe
 
 - **Website & Interactive Sandbox:** [https://feraterra.app](https://feraterra.app)
 - **Free Execution Fee & Slippage Calculators:** [https://feraterra.app/tools](https://feraterra.app/tools)
+- **Cursor & Windsurf Extension (Open VSX):** [https://open-vsx.org/extension/FeraTerra/feraterra-quant](https://open-vsx.org/extension/FeraTerra/feraterra-quant)
 - **Polymarket Starter Repo:** [https://github.com/FeraTerra/polymarket-paper-trading](https://github.com/FeraTerra/polymarket-paper-trading)
 - **Hyperliquid Starter Repo:** [https://github.com/FeraTerra/hyperliquid-backtest-sim](https://github.com/FeraTerra/hyperliquid-backtest-sim)
 

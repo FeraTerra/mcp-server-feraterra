@@ -1,0 +1,35 @@
+name: Ecosystem Zero-404 & Registry Watchdog
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 */6 * * *"
+
+jobs:
+  watchdog:
+    name: Verify Website, Sitemap, MCP, PyPI, Open VSX & README Links
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run Ecosystem Link & Endpoint Watchdog
+        id: check
+        run: python scripts/ecosystem_watchdog.py
+      - name: Open or update alert issue on failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TITLE="[Watchdog Alert] Public link or registry health check failed"
+          EXISTING=$(gh issue list --state open --search "$TITLE in:title" --json number --jq '.[0].number // empty')
+          BODY="Automated 6-hour ecosystem watchdog failed in run ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}. Inspect the job logs and fix or redirect the broken URL immediately."
+          if [ -n "$EXISTING" ]; then
+            gh issue comment "$EXISTING" --body "$BODY"
+          else
+            gh issue create --title "$TITLE" --body "$BODY"
+          fi
