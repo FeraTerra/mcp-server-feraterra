@@ -30,6 +30,8 @@ PUBLIC_REPOS = (
 CANONICAL_REDIRECT_SLUGS = (
     "pypi",
     "mcp-pypi",
+    "npm",
+    "mcp-npm",
     "mcp",
     "openvsx",
     "vscode",
@@ -63,6 +65,9 @@ def main() -> int:
     checked_urls: set[str] = set()
 
     def check_200(label: str, url: str) -> bytes:
+        if url.startswith("https://www.npmjs.com/package/"):
+            pkg_slug = url.removeprefix("https://www.npmjs.com/package/").strip("/")
+            url = f"https://registry.npmjs.org/{pkg_slug}"
         try:
             st, data = fetch_url(url)
             checked_urls.add(url)
