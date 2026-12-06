@@ -1,0 +1,39 @@
+{
+  "name": "mcp-server-feraterra",
+  "version": "1.0.3",
+  "description": "Model Context Protocol (MCP) server for Fera Terra C++23 L3 FIFO Polymarket & Hyperliquid order-book backtesting (npx -y mcp-server-feraterra)",
+  "license": "MIT",
+  "author": "Fera Terra <engineering@feraterra.app> (https://feraterra.app)",
+  "homepage": "https://feraterra.app",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/FeraTerra/mcp-server-feraterra.git"
+  },
+  "bugs": {
+    "url": "https://github.com/FeraTerra/mcp-server-feraterra/issues"
+  },
+  "mcpName": "io.github.FeraTerra/mcp-server-feraterra",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "polymarket",
+    "hyperliquid",
+    "backtesting",
+    "orderbook",
+    "trading-bot",
+    "quant",
+    "cursor",
+    "claude-code"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "bin": {
+    "mcp-server-feraterra": "./bin/mcp-server-feraterra.js"
+  },
+  "files": [
+    "bin/",
+    "README.md",
+    "LICENSE"
+  ]
+}
