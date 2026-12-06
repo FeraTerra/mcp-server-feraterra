@@ -17,7 +17,7 @@ from arenatwin.proxy_gateway import FaultInjectedError, SimulationSession
 from arenatwin.types import MarketSpec
 
 SERVER_NAME = "mcp-server-feraterra"
-SERVER_VERSION = "1.0.6"
+SERVER_VERSION = "1.0.7"
 SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 
 
@@ -317,6 +317,45 @@ TOOLS: List[Dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "feraterra_fetch_market_tape",
+        "description": (
+            "Fetch real recent 1-minute Hyperliquid perp candles or Polymarket binary CLOB price history + "
+            "live L2 depth profile into a deterministic `.trace.jsonl` file (zero Tardis CSVs required)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "venue": {
+                    "type": "string",
+                    "enum": ["hyperliquid", "polymarket"],
+                    "default": "hyperliquid",
+                },
+                "symbol": {
+                    "type": "string",
+                    "default": "BTC",
+                    "description": "Hyperliquid perp coin symbol (e.g., BTC, ETH, SOL, HYPE).",
+                },
+                "slug": {
+                    "type": "string",
+                    "default": "",
+                    "description": "Optional Polymarket market/event slug or URL (when venue='polymarket').",
+                },
+                "minutes": {
+                    "type": "integer",
+                    "minimum": 5,
+                    "maximum": 60,
+                    "default": 60,
+                },
+                "out_path": {
+                    "type": "string",
+                    "description": "Destination `.trace.jsonl` file path.",
+                },
+            },
+            "required": ["out_path"],
+            "additionalProperties": False,
+        },
+    },
 ]
 
 
@@ -464,8 +503,23 @@ def _call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
                 sizes_lots=(50,),
                 steps=60,
                 cancel_latency_ms=cancel_ms,
+                use_crash_pack_gate=False,
             )
         return {"content": [{"type": "text", "text": json.dumps(opt, indent=2)}], "isError": False}
+
+    if name == "feraterra_fetch_market_tape":
+        from arenatwin.live_tools import fetch_hyperliquid_trace, fetch_polymarket_trace
+
+        out_p = pathlib.Path(str(arguments["out_path"])).expanduser().resolve()
+        mins = max(5, min(60, int(arguments.get("minutes", 60))))
+        slug = str(arguments.get("slug") or "").strip()
+        venue = "polymarket" if slug else str(arguments.get("venue") or "hyperliquid").strip().lower()
+        if venue == "polymarket":
+            res_f = fetch_polymarket_trace(slug=slug, out_path=out_p, minutes=mins)
+        else:
+            sym = str(arguments.get("symbol") or "BTC").strip()
+            res_f = fetch_hyperliquid_trace(symbol=sym, out_path=out_p, minutes=mins)
+        return {"content": [{"type": "text", "text": json.dumps(res_f, indent=2)}], "isError": False}
 
     raise KeyError(f"Unknown tool: {name}")
 

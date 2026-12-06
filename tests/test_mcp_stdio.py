@@ -70,6 +70,7 @@ class TestFeraTerraMcpStdio(unittest.TestCase):
                     "feraterra_import_trace",
                     "feraterra_audit_wallet",
                     "feraterra_optimize_spread",
+                    "feraterra_fetch_market_tape",
                 ],
             )
 
@@ -126,6 +127,23 @@ class TestFeraTerraMcpStdio(unittest.TestCase):
             hl_summary = json.loads(sim_hl["result"]["content"][0]["text"])
             self.assertEqual(hl_summary["venue"], "hyperliquid")
             self.assertGreater(hl_summary["total_orders_submitted"], 0)
+
+            opt_fc = rpc(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 7,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "feraterra_optimize_spread",
+                        "arguments": {
+                            "scenario": "flash_crash_5sigma",
+                            "cancel_latency_ms": 140.0,
+                        },
+                    },
+                }
+            )
+            self.assertFalse(opt_fc["result"]["isError"], opt_fc)
+            self.assertIn("best", json.loads(opt_fc["result"]["content"][0]["text"]))
         finally:
             proc.stdin.close()
             proc.stdout.close()
