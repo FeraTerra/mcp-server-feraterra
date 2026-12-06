@@ -17,6 +17,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
+      - name: Upgrade npm CLI for OIDC Trusted Publishing
+        run: npm install -g npm@latest
       - name: Smoke-test bin/mcp-server-feraterra.js against live Streamable HTTP MCP
         run: |
           chmod +x bin/mcp-server-feraterra.js

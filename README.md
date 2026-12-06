@@ -4,6 +4,7 @@
 
 [![MCP Server Stdio & C++23 Engine CI](https://github.com/FeraTerra/mcp-server-feraterra/actions/workflows/ci.yml/badge.svg)](https://github.com/FeraTerra/mcp-server-feraterra/actions/workflows/ci.yml)
 [![PyPI - mcp-server-feraterra](https://img.shields.io/pypi/v/mcp-server-feraterra.svg)](https://pypi.org/project/mcp-server-feraterra/)
+[![npm - mcp-server-feraterra](https://img.shields.io/npm/v/mcp-server-feraterra.svg)](https://www.npmjs.com/package/mcp-server-feraterra)
 [![PyPI - feraterra](https://img.shields.io/pypi/v/feraterra.svg)](https://pypi.org/project/feraterra/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-emerald.svg)](LICENSE)
 
@@ -51,9 +52,25 @@ Or in `.cursor/mcp.json`:
 }
 ```
 
-### Option B: Local `stdio` via `uvx` (Test Your Own Local Python / Rust / Go Bots)
+### Option B: Local `stdio` via `npx` or `uvx` (Test Your Own Local Python / Rust / Go Bots)
 
 Add to `.cursor/mcp.json` or `claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "feraterra": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "mcp-server-feraterra"
+      ]
+    }
+  }
+}
+```
+
+Or via Python `uvx`:
 
 ```json
 {
