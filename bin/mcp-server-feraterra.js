@@ -77,7 +77,7 @@ async function handleRawRpcMessage(rawJsonStr, useContentLength) {
       headers: {
         "Content-Type": "application/json",
         "Accept": "application/json",
-        "User-Agent": `mcp-server-feraterra-npm/${pkg.version || "1.0.8"}`,
+        "User-Agent": `mcp-server-feraterra-npm/${pkg.version || "1.0.9"}`,
       },
       body: rawJsonStr,
     });

@@ -17,7 +17,7 @@ from arenatwin.proxy_gateway import FaultInjectedError, SimulationSession
 from arenatwin.types import MarketSpec
 
 SERVER_NAME = "mcp-server-feraterra"
-SERVER_VERSION = "1.0.8"
+SERVER_VERSION = "1.0.9"
 SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 
 
@@ -61,10 +61,21 @@ class _ConfigurableMakerBot:
         mid_usd: float,
         step_idx: int,
     ) -> None:
-        if spec.kind == "claim" and spec.venue == "polymarket" and spec.market_id not in self._seeded:
-            with contextlib.suppress(Exception):
-                session.split_claim_position(spec.symbol, spec.lots_to_size(max(self.max_inventory_lots, self.quote_size_lots * 4)))
-            self._seeded.add(spec.market_id)
+        if spec.kind == "claim" and spec.venue == "polymarket":
+            need_split = spec.market_id not in self._seeded
+            if not need_split:
+                with contextlib.suppress(Exception):
+                    acct_st = session.shadow.get_account_state_usd(market_id=spec.market_id)
+                    pos_list = acct_st.get("positions") or []
+                    free_sh = float(pos_list[0].get("free_long_size", 0.0)) if pos_list else 0.0
+                    need_split = free_sh < spec.lots_to_size(self.quote_size_lots * 2)
+            if need_split:
+                with contextlib.suppress(Exception):
+                    session.split_claim_position(
+                        spec.symbol,
+                        spec.lots_to_size(max(self.max_inventory_lots, self.quote_size_lots * 4)),
+                    )
+                self._seeded.add(spec.market_id)
 
         for attr in ("_bid_coid", "_ask_coid"):
             coid = getattr(self, attr)
@@ -276,7 +287,7 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "feraterra_audit_wallet",
         "description": (
-            "Audit any public Hyperliquid 0x wallet address (zero keys required) across real recent fills "
+            "Audit any public Hyperliquid or Polymarket 0x wallet address (zero keys required) across real recent fills "
             "and 1-minute post-fill prices to quantify exchange fee drag and 60-second stale-quote pick-off losses."
         ),
         "inputSchema": {
@@ -284,7 +295,13 @@ TOOLS: List[Dict[str, Any]] = [
             "properties": {
                 "wallet": {
                     "type": "string",
-                    "description": "42-character 0x Hyperliquid wallet address (or 'sample' to audit a live trader from BTC recentTrades).",
+                    "description": "42-character 0x Hyperliquid or Polymarket wallet address (or 'sample' to audit a live trader from public tape).",
+                },
+                "venue": {
+                    "type": "string",
+                    "enum": ["auto", "hyperliquid", "polymarket"],
+                    "default": "auto",
+                    "description": "Target venue ('auto' detects Hyperliquid vs Polymarket 0x fills automatically).",
                 },
                 "max_fills": {
                     "type": "integer",
@@ -491,14 +508,28 @@ def _call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         return {"content": [{"type": "text", "text": json.dumps(res, indent=2)}], "isError": False}
 
     if name == "feraterra_audit_wallet":
-        from arenatwin.wallet_audit import audit_hyperliquid_wallet, fetch_sample_active_hyperliquid_wallet
+        from arenatwin.wallet_audit import (
+            audit_wallet,
+            fetch_sample_active_hyperliquid_wallet,
+            fetch_sample_active_polymarket_wallet,
+        )
 
         raw_w = str(arguments.get("wallet") or "").strip()
-        if raw_w.lower() == "sample":
-            raw_w = fetch_sample_active_hyperliquid_wallet("BTC")
-        mf = max(10, min(300, int(arguments.get("max_fills", 200))))
-        rep = audit_hyperliquid_wallet(raw_w, max_fills=mf)
-        rep["interactive_audit_url"] = f"https://feraterra.app/audit?wallet={rep['wallet']}"
+        aud_venue = str(arguments.get("venue") or "auto").strip().lower() or "auto"
+        if aud_venue not in ("auto", "hyperliquid", "polymarket"):
+            raise ValueError(f"Unsupported venue {aud_venue!r}; choose 'auto', 'hyperliquid', or 'polymarket'.")
+        if raw_w.lower() in ("sample", "sample_polymarket", "sample_hyperliquid"):
+            if raw_w.lower() == "sample_polymarket" or aud_venue == "polymarket":
+                raw_w = fetch_sample_active_polymarket_wallet()
+                aud_venue = "polymarket"
+            else:
+                raw_w = fetch_sample_active_hyperliquid_wallet("BTC")
+                aud_venue = "hyperliquid"
+        mf_raw = arguments.get("max_fills")
+        mf = max(10, min(300, 200 if mf_raw is None else int(mf_raw)))
+        rep = audit_wallet(raw_w, venue=aud_venue, max_fills=mf)
+        rep_venue = str(rep.get("venue") or "hyperliquid")
+        rep["interactive_audit_url"] = f"https://feraterra.app/audit?wallet={rep['wallet']}&venue={rep_venue}"
         return {"content": [{"type": "text", "text": json.dumps(rep, indent=2)}], "isError": False}
 
     if name == "feraterra_optimize_spread":
@@ -633,7 +664,11 @@ def main() -> None:
                 "error": {"code": -32700, "message": f"Parse error: {exc}"},
             }
             out_bytes = json.dumps(err, separators=(",", ":")).encode("utf-8")
-            stdout_buf.write(out_bytes + b"\n")
+            if use_content_length:
+                err_hdr = f"Content-Length: {len(out_bytes)}\r\n\r\n".encode("ascii")
+                stdout_buf.write(err_hdr + out_bytes)
+            else:
+                stdout_buf.write(out_bytes + b"\n")
             stdout_buf.flush()
             continue
 
