@@ -15,6 +15,8 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
 class TestFeraTerraMcpStdio(unittest.TestCase):
     def test_stdio_lifecycle_and_cpp23_simulation(self) -> None:
         env = dict(os.environ)
+        env.pop("FERATERRA_LICENSE_KEY", None)
+        env.pop("ARENATWIN_LICENSE_KEY", None)
         existing_pp = env.get("PYTHONPATH", "")
         env["PYTHONPATH"] = f"{REPO_ROOT}{os.pathsep}{existing_pp}" if existing_pp else str(REPO_ROOT)
 
