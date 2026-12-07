@@ -15,8 +15,6 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
 class TestFeraTerraMcpStdio(unittest.TestCase):
     def test_stdio_lifecycle_and_cpp23_simulation(self) -> None:
         env = dict(os.environ)
-        env.pop("FERATERRA_LICENSE_KEY", None)
-        env.pop("ARENATWIN_LICENSE_KEY", None)
         existing_pp = env.get("PYTHONPATH", "")
         env["PYTHONPATH"] = f"{REPO_ROOT}{os.pathsep}{existing_pp}" if existing_pp else str(REPO_ROOT)
 
@@ -155,8 +153,25 @@ class TestFeraTerraMcpStdio(unittest.TestCase):
                 pm_summary["one_click_pass_7d_checkout_url"],
                 "https://feraterra.app/buy/pass_7d?src=mcp_stdio_simulate",
             )
+        finally:
+            proc.stdin.close()
+            proc.stdout.close()
+            if proc.stderr is not None:
+                proc.stderr.close()
+            proc.wait(timeout=10)
 
-            fetch_gate = rpc(
+        # Verify Hobby laptop gate (no license key, non-CI laptop env) returns 1-click $19 7-Day Pass URL
+        from unittest import mock
+        from arenatwin.license import _CI_ENV_VARS
+        from feraterra_mcp.server import handle_rpc_request
+
+        hobby_env = {
+            k: v
+            for k, v in os.environ.items()
+            if k not in _CI_ENV_VARS and "LICENSE_KEY" not in k
+        }
+        with mock.patch.dict(os.environ, hobby_env, clear=True):
+            fetch_gate = handle_rpc_request(
                 {
                     "jsonrpc": "2.0",
                     "id": 8,
@@ -172,18 +187,13 @@ class TestFeraTerraMcpStdio(unittest.TestCase):
                     },
                 }
             )
-            self.assertTrue(fetch_gate["result"]["isError"], fetch_gate)
-            fg_j = json.loads(fetch_gate["result"]["content"][0]["text"])
-            self.assertEqual(
-                fg_j["one_click_pass_7d_checkout_url"],
-                "https://feraterra.app/buy/pass_7d?src=mcp_stdio_fetch",
-            )
-        finally:
-            proc.stdin.close()
-            proc.stdout.close()
-            if proc.stderr is not None:
-                proc.stderr.close()
-            proc.wait(timeout=10)
+        assert fetch_gate is not None
+        self.assertTrue(fetch_gate["result"]["isError"], fetch_gate)
+        fg_j = json.loads(fetch_gate["result"]["content"][0]["text"])
+        self.assertEqual(
+            fg_j["one_click_pass_7d_checkout_url"],
+            "https://feraterra.app/buy/pass_7d?src=mcp_stdio_fetch",
+        )
 
 
 if __name__ == "__main__":
