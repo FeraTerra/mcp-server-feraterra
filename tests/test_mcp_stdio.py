@@ -143,7 +143,39 @@ class TestFeraTerraMcpStdio(unittest.TestCase):
                 }
             )
             self.assertFalse(opt_fc["result"]["isError"], opt_fc)
-            self.assertIn("best", json.loads(opt_fc["result"]["content"][0]["text"]))
+            opt_j = json.loads(opt_fc["result"]["content"][0]["text"])
+            self.assertIn("best", opt_j)
+            self.assertEqual(
+                opt_j["one_click_pass_7d_checkout_url"],
+                "https://feraterra.app/buy/pass_7d?src=mcp_stdio_optimize",
+            )
+            self.assertEqual(
+                pm_summary["one_click_pass_7d_checkout_url"],
+                "https://feraterra.app/buy/pass_7d?src=mcp_stdio_simulate",
+            )
+
+            fetch_gate = rpc(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 8,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "feraterra_fetch_market_tape",
+                        "arguments": {
+                            "venue": "hyperliquid",
+                            "symbol": "BTC",
+                            "minutes": 120,
+                            "out_path": "gated_2h.trace.jsonl",
+                        },
+                    },
+                }
+            )
+            self.assertTrue(fetch_gate["result"]["isError"], fetch_gate)
+            fg_j = json.loads(fetch_gate["result"]["content"][0]["text"])
+            self.assertEqual(
+                fg_j["one_click_pass_7d_checkout_url"],
+                "https://feraterra.app/buy/pass_7d?src=mcp_stdio_fetch",
+            )
         finally:
             proc.stdin.close()
             proc.stdout.close()

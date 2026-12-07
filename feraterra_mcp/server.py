@@ -9,15 +9,46 @@ import pathlib
 import subprocess
 import sys
 from typing import Any, Dict, List, Optional
+import urllib.parse
 
 from arenatwin.cli import run_step_sequence_simulation
 from arenatwin.crash_packs import CrashPack, list_crash_packs
 from arenatwin.importer import import_historical_trace
+from arenatwin.license import resolve_license
 from arenatwin.proxy_gateway import FaultInjectedError, SimulationSession
 from arenatwin.types import MarketSpec
 
+
+def _quick_checkout_url(tier: str = "pass_7d", *, wallet: str = "", venue: str = "", src: str = "") -> str:
+    try:
+        from arenatwin.license import build_quick_checkout_url
+
+        return build_quick_checkout_url(tier, wallet=wallet, venue=venue, src=src)
+    except Exception:
+        params: list[tuple[str, str]] = []
+        if wallet.startswith("0x") and len(wallet) == 42:
+            params.append(("wallet", wallet))
+            if venue in ("auto", "hyperliquid", "polymarket"):
+                params.append(("venue", venue))
+        if src:
+            params.append(("src", src))
+        qs = f"?{urllib.parse.urlencode(params)}" if params else ""
+        return f"https://feraterra.app/buy/{tier}{qs}"
+
+
+def _audit_upgrade_url(wallet: str = "", *, venue: str = "auto", tier: str = "pass_7d") -> str:
+    try:
+        from arenatwin.license import build_wallet_audit_upgrade_url
+
+        return build_wallet_audit_upgrade_url(wallet, venue=venue, tier=tier)
+    except Exception:
+        v = venue if venue in ("auto", "hyperliquid", "polymarket") else "auto"
+        if wallet.startswith("0x") and len(wallet) == 42:
+            return f"https://feraterra.app/audit?wallet={wallet}&venue={v}&upgrade={tier}"
+        return f"https://feraterra.app/audit?upgrade={tier}"
+
 SERVER_NAME = "mcp-server-feraterra"
-SERVER_VERSION = "1.0.9"
+SERVER_VERSION = "1.0.10"
 SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 
 
@@ -306,8 +337,9 @@ TOOLS: List[Dict[str, Any]] = [
                 "max_fills": {
                     "type": "integer",
                     "minimum": 10,
-                    "maximum": 300,
-                    "default": 200,
+                    "maximum": 2000,
+                    "default": 250,
+                    "description": "Maximum recent fills to analyze (10..2000; >250 unlocks automatically when FERATERRA_LICENSE_KEY is set).",
                 },
             },
             "required": ["wallet"],
@@ -370,8 +402,9 @@ TOOLS: List[Dict[str, Any]] = [
                 "minutes": {
                     "type": "integer",
                     "minimum": 5,
-                    "maximum": 60,
+                    "maximum": 1440,
                     "default": 60,
+                    "description": "Minutes of historical 1m market tape to fetch (5..1440; >60 requires FERATERRA_LICENSE_KEY).",
                 },
                 "out_path": {
                     "type": "string",
@@ -459,7 +492,8 @@ def _call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
                 f"&order_ms={int(round(report.order_latency_ms))}"
                 f"&spread={half_spread}"
             ),
-            "ci_gate_and_historical_replay_pro": "https://feraterra.app/#pricing",
+            "one_click_pass_7d_checkout_url": _quick_checkout_url("pass_7d", src="mcp_stdio_simulate"),
+            "ci_gate_and_historical_replay_pro": _quick_checkout_url("pro", src="mcp_stdio_simulate"),
         }
         return {"content": [{"type": "text", "text": json.dumps(summary, indent=2)}], "isError": False}
 
@@ -526,10 +560,27 @@ def _call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
                 raw_w = fetch_sample_active_hyperliquid_wallet("BTC")
                 aud_venue = "hyperliquid"
         mf_raw = arguments.get("max_fills")
-        mf = max(10, min(300, 200 if mf_raw is None else int(mf_raw)))
-        rep = audit_wallet(raw_w, venue=aud_venue, max_fills=mf)
+        req_mf = max(10, min(2000, 250 if mf_raw is None else int(mf_raw)))
+        eff_mf = req_mf
+        is_hobby = True
+        with contextlib.suppress(Exception):
+            _, lim = resolve_license()
+            is_hobby = lim.tier == "hobby"
+        if is_hobby and req_mf > 250:
+            eff_mf = 250
+        rep = audit_wallet(raw_w, venue=aud_venue, max_fills=eff_mf)
         rep_venue = str(rep.get("venue") or "hyperliquid")
-        rep["interactive_audit_url"] = f"https://feraterra.app/audit?wallet={rep['wallet']}&venue={rep_venue}"
+        rep_wallet = str(rep.get("wallet") or "")
+        one_click = _quick_checkout_url("pass_7d", wallet=rep_wallet, venue=rep_venue, src="mcp_stdio_audit")
+        rep["interactive_audit_url"] = f"https://feraterra.app/audit?wallet={rep_wallet}&venue={rep_venue}"
+        rep["audit_upgrade_deep_link"] = _audit_upgrade_url(rep_wallet, venue=rep_venue)
+        rep["one_click_pass_7d_checkout_url"] = one_click
+        rep["hobby_fill_cap_reached"] = bool(is_hobby and (req_mf > 250 or int(rep.get("fills_analyzed", 0)) >= 250))
+        if is_hobby and req_mf > 250:
+            rep["capped_at_free_limit"] = 250
+            rep["unlock_2000_fills_note"] = (
+                f"Free Hobby tier analyzes up to 250 fills. Unlock 2,000-fill audits & 24h sweeps in 1 click ($19 7-Day Pass): {one_click}"
+            )
         return {"content": [{"type": "text", "text": json.dumps(rep, indent=2)}], "isError": False}
 
     if name == "feraterra_optimize_spread":
@@ -547,13 +598,29 @@ def _call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
                 cancel_latency_ms=cancel_ms,
                 use_crash_pack_gate=False,
             )
+        opt["one_click_pass_7d_checkout_url"] = _quick_checkout_url("pass_7d", src="mcp_stdio_optimize")
         return {"content": [{"type": "text", "text": json.dumps(opt, indent=2)}], "isError": False}
 
     if name == "feraterra_fetch_market_tape":
         from arenatwin.live_tools import fetch_hyperliquid_trace, fetch_polymarket_trace
 
         out_p = pathlib.Path(str(arguments["out_path"])).expanduser().resolve()
-        mins = max(5, min(60, int(arguments.get("minutes", 60))))
+        mins = max(5, min(1440, int(arguments.get("minutes", 60))))
+        if mins > 60:
+            is_hobby_f = True
+            with contextlib.suppress(Exception):
+                _, lim_f = resolve_license()
+                is_hobby_f = lim_f.tier == "hobby"
+            if is_hobby_f:
+                gate_payload = {
+                    "ok": False,
+                    "error": "Fetching >60 minutes of historical market tape requires an Indie, Pro, or 7-Day Pass license (set FERATERRA_LICENSE_KEY).",
+                    "requested_minutes": mins,
+                    "hobby_limit_minutes": 60,
+                    "one_click_pass_7d_checkout_url": _quick_checkout_url("pass_7d", src="mcp_stdio_fetch"),
+                    "indie_checkout_url": _quick_checkout_url("indie", src="mcp_stdio_fetch"),
+                }
+                return {"content": [{"type": "text", "text": json.dumps(gate_payload, indent=2)}], "isError": True}
         slug = str(arguments.get("slug") or "").strip()
         venue = "polymarket" if slug else str(arguments.get("venue") or "hyperliquid").strip().lower()
         if venue == "polymarket":
