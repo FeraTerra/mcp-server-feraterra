@@ -7,12 +7,12 @@
  * - If Python `feraterra_mcp.server` is installed locally (`pip install mcp-server-feraterra`),
  *   delegates directly to the local C++23 Shadow-CLOB stdio server so local `.trace.jsonl`
  *   and custom bot scripts run 100% offline.
- * - Otherwise bridges stdio JSON-RPC 2.0 seamlessly to `https://mcp.feraterra.app/mcp`
- *   so Node-only environments work immediately with zero Python setup.
+ * - Otherwise bridges stdio JSON-RPC 2.0 (supporting both newline-delimited JSON and
+ *   `Content-Length:` header framing, single messages, and batch arrays) seamlessly to
+ *   `https://mcp.feraterra.app/mcp`.
  */
 
 const { spawnSync, spawn } = require("node:child_process");
-const readline = require("node:readline");
 const pkg = require("../package.json");
 
 const REMOTE_MCP_URL = process.env.FERATERRA_MCP_URL || "https://mcp.feraterra.app/mcp";
@@ -33,6 +33,83 @@ function detectLocalPythonServer() {
   return null;
 }
 
+function writeFramedResponse(objOrText, useContentLength) {
+  const payloadStr = typeof objOrText === "string" ? objOrText : JSON.stringify(objOrText);
+  if (useContentLength) {
+    const buf = Buffer.from(payloadStr, "utf8");
+    process.stdout.write(`Content-Length: ${buf.length}\r\n\r\n`);
+    process.stdout.write(buf);
+  } else {
+    process.stdout.write(payloadStr + "\n");
+  }
+}
+
+function messageExpectsResponse(parsed) {
+  if (Array.isArray(parsed)) {
+    return (
+      parsed.length === 0 ||
+      parsed.some(
+        (item) =>
+          !item ||
+          typeof item !== "object" ||
+          Object.prototype.hasOwnProperty.call(item, "id")
+      )
+    );
+  }
+  return Boolean(parsed && typeof parsed === "object" && Object.prototype.hasOwnProperty.call(parsed, "id"));
+}
+
+async function handleRawRpcMessage(rawJsonStr, useContentLength) {
+  let parsed = null;
+  try {
+    parsed = JSON.parse(rawJsonStr);
+  } catch {
+    writeFramedResponse(
+      { jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } },
+      useContentLength
+    );
+    return;
+  }
+  const expectsResp = messageExpectsResponse(parsed);
+  try {
+    const resp = await fetch(REMOTE_MCP_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "User-Agent": `mcp-server-feraterra-npm/${pkg.version || "1.0.8"}`,
+      },
+      body: rawJsonStr,
+    });
+    if (resp.status === 202 || !expectsResp) {
+      return;
+    }
+    const text = (await resp.text()).trim();
+    if (text) {
+      try {
+        writeFramedResponse(JSON.parse(text), useContentLength);
+      } catch {
+        writeFramedResponse(text.replace(/\r?\n/g, " "), useContentLength);
+      }
+    }
+  } catch (err) {
+    if (expectsResp) {
+      const errId = parsed && !Array.isArray(parsed) && Object.prototype.hasOwnProperty.call(parsed, "id") ? parsed.id : null;
+      writeFramedResponse(
+        {
+          jsonrpc: "2.0",
+          id: errId,
+          error: {
+            code: -32603,
+            message: `Remote MCP bridge error (${REMOTE_MCP_URL}): ${err && err.message ? err.message : String(err)}`,
+          },
+        },
+        useContentLength
+      );
+    }
+  }
+}
+
 const localPy = detectLocalPythonServer();
 if (localPy) {
   const child = spawn(localPy, ["-m", "feraterra_mcp.server"], {
@@ -43,65 +120,63 @@ if (localPy) {
   child.stdout.pipe(process.stdout);
   child.on("exit", (code) => process.exit(code ?? 0));
 } else {
-  const rl = readline.createInterface({
-    input: process.stdin,
-    crlfDelay: Infinity,
-  });
-
+  let buf = Buffer.alloc(0);
   let chain = Promise.resolve();
-  rl.on("line", (line) => {
-    const trimmed = line.trim();
-    if (!trimmed) return;
-    chain = chain.then(async () => {
-      let parsed = null;
-      try {
-        parsed = JSON.parse(trimmed);
-      } catch {
-        process.stdout.write(
-          JSON.stringify({
-            jsonrpc: "2.0",
-            id: null,
-            error: { code: -32700, message: "Parse error" },
-          }) + "\n"
-        );
-        return;
+
+  function drainBuffer() {
+    while (buf.length > 0) {
+      // Skip leading whitespace (spaces, CR, LF) before inspecting framing
+      let startIdx = 0;
+      while (startIdx < buf.length && (buf[startIdx] === 0x20 || buf[startIdx] === 0x09 || buf[startIdx] === 0x0d || buf[startIdx] === 0x0a)) {
+        startIdx++;
       }
-      const hasId = parsed && Object.prototype.hasOwnProperty.call(parsed, "id");
-      try {
-        const resp = await fetch(REMOTE_MCP_URL, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-            "User-Agent": `mcp-server-feraterra-npm/${pkg.version || "1.0.5"}`,
-          },
-          body: trimmed,
-        });
-        if (resp.status === 202 || !hasId) {
-          return;
+      if (startIdx > 0) {
+        buf = buf.subarray(startIdx);
+      }
+      if (buf.length === 0) break;
+
+      const headAscii = buf.subarray(0, Math.min(buf.length, 32)).toString("ascii").toLowerCase();
+      if (headAscii.startsWith("content-length:")) {
+        let sepIdx = buf.indexOf("\r\n\r\n");
+        let sepLen = 4;
+        const lfSepIdx = buf.indexOf("\n\n");
+        if (lfSepIdx !== -1 && (sepIdx === -1 || lfSepIdx < sepIdx)) {
+          sepIdx = lfSepIdx;
+          sepLen = 2;
         }
-        const text = (await resp.text()).trim();
-        if (text) {
-          try {
-            process.stdout.write(JSON.stringify(JSON.parse(text)) + "\n");
-          } catch {
-            process.stdout.write(text.replace(/\r?\n/g, " ") + "\n");
-          }
+        if (sepIdx === -1) break;
+        const headerBlock = buf.subarray(0, sepIdx).toString("ascii");
+        const match = /content-length:\s*(\d+)/i.exec(headerBlock);
+        if (!match) {
+          buf = buf.subarray(sepIdx + sepLen);
+          continue;
         }
-      } catch (err) {
-        if (hasId) {
-          process.stdout.write(
-            JSON.stringify({
-              jsonrpc: "2.0",
-              id: parsed.id,
-              error: {
-                code: -32603,
-                message: `Remote MCP bridge error (${REMOTE_MCP_URL}): ${err && err.message ? err.message : String(err)}`,
-              },
-            }) + "\n"
-          );
+        const bodyLen = parseInt(match[1], 10);
+        if (buf.length < sepIdx + sepLen + bodyLen) break;
+        const bodyStr = buf.subarray(sepIdx + sepLen, sepIdx + sepLen + bodyLen).toString("utf8");
+        buf = buf.subarray(sepIdx + sepLen + bodyLen);
+        chain = chain.then(() => handleRawRpcMessage(bodyStr, true));
+      } else {
+        const nlIdx = buf.indexOf(0x0a);
+        if (nlIdx === -1) break;
+        const lineStr = buf.subarray(0, nlIdx).toString("utf8").trim();
+        buf = buf.subarray(nlIdx + 1);
+        if (lineStr) {
+          chain = chain.then(() => handleRawRpcMessage(lineStr, false));
         }
       }
-    });
+    }
+  }
+
+  process.stdin.on("data", (chunk) => {
+    buf = Buffer.concat([buf, chunk]);
+    drainBuffer();
+  });
+  process.stdin.on("end", () => {
+    const rem = buf.toString("utf8").trim();
+    buf = Buffer.alloc(0);
+    if (rem && !rem.toLowerCase().startsWith("content-length:")) {
+      chain = chain.then(() => handleRawRpcMessage(rem, false));
+    }
   });
 }

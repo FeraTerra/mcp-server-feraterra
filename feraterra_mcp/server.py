@@ -17,8 +17,12 @@ from arenatwin.proxy_gateway import FaultInjectedError, SimulationSession
 from arenatwin.types import MarketSpec
 
 SERVER_NAME = "mcp-server-feraterra"
-SERVER_VERSION = "1.0.7"
+SERVER_VERSION = "1.0.8"
 SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
+
+
+class _UnknownToolError(LookupError):
+    """Raised exclusively when tools/call specifies an unknown tool name."""
 
 
 class _ConfigurableMakerBot:
@@ -223,6 +227,11 @@ TOOLS: List[Dict[str, Any]] = [
                     "type": "number",
                     "minimum": 0.0,
                     "default": 120.0,
+                },
+                "allow_synthetic_short": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "Allow Polymarket conditional SELL quotes without prior CTF split.",
                 },
             },
             "required": ["trace_path"],
@@ -458,6 +467,8 @@ def _call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
             "--cancel-latency-ms",
             str(cancel_ms),
         ]
+        if bool(arguments.get("allow_synthetic_short", False)):
+            cmd.append("--allow-synthetic-short")
         bot_path = arguments.get("bot_path")
         if bot_path:
             cmd.extend(["--bot", str(pathlib.Path(str(bot_path)).expanduser().resolve())])
@@ -521,7 +532,7 @@ def _call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
             res_f = fetch_hyperliquid_trace(symbol=sym, out_path=out_p, minutes=mins)
         return {"content": [{"type": "text", "text": json.dumps(res_f, indent=2)}], "isError": False}
 
-    raise KeyError(f"Unknown tool: {name}")
+    raise _UnknownToolError(f"Unknown tool: {name}")
 
 
 def handle_rpc_request(msg: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -570,7 +581,7 @@ def handle_rpc_request(msg: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         try:
             result = _call_tool(tool_name, tool_args)
             return {"jsonrpc": "2.0", "id": req_id, "result": result}
-        except KeyError as exc:
+        except _UnknownToolError as exc:
             return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32601, "message": str(exc)}}
         except Exception as exc:
             return {
@@ -626,7 +637,24 @@ def main() -> None:
             stdout_buf.flush()
             continue
 
-        resp = handle_rpc_request(msg)
+        if isinstance(msg, list):
+            if not msg:
+                resp: Any = {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Empty batch"}}
+            else:
+                batch_out = [
+                    (
+                        handle_rpc_request(item)
+                        if isinstance(item, dict)
+                        else {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Invalid Request"}}
+                    )
+                    for item in msg
+                ]
+                filtered_batch = [r for r in batch_out if r is not None]
+                resp = filtered_batch if filtered_batch else None
+        elif isinstance(msg, dict):
+            resp = handle_rpc_request(msg)
+        else:
+            resp = {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Invalid Request"}}
         if resp is not None:
             payload = json.dumps(resp, separators=(",", ":")).encode("utf-8")
             if use_content_length:
