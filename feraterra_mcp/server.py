@@ -48,7 +48,7 @@ def _audit_upgrade_url(wallet: str = "", *, venue: str = "auto", tier: str = "pa
         return f"https://feraterra.app/audit?upgrade={tier}"
 
 SERVER_NAME = "mcp-server-feraterra"
-SERVER_VERSION = "1.1.1"
+SERVER_VERSION = "1.2.0"
 SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 
 
@@ -523,6 +523,52 @@ TOOLS: List[Dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "feraterra_scan_markets",
+        "description": (
+            "Scan live Hyperliquid perpetuals (`metaAndAssetCtxs` + parallel `l2Book` depth-walk) and live Polymarket "
+            "binary `YES+NO` & exhaustive `negRisk` multi-outcome slates (`POST /books` equal-share bundle walk) for "
+            "net 7-day funding carry after book impact, complement arb dislocations, thin-leg mirages, and maker spreads."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "venue": {
+                    "type": "string",
+                    "enum": ["all", "hyperliquid", "polymarket"],
+                    "default": "all",
+                    "description": "Target venue(s) to scan (`all`, `hyperliquid`, or `polymarket`).",
+                },
+                "direction": {
+                    "type": "string",
+                    "enum": ["all", "positive", "negative"],
+                    "default": "all",
+                    "description": "Hyperliquid funding filter (`positive` = cash-and-carry long spot + short perp).",
+                },
+                "clip_usd": {
+                    "type": "number",
+                    "minimum": 50.0,
+                    "maximum": 250000.0,
+                    "default": 5000.0,
+                    "description": "Target order clip size in USD for L2 book-walk impact.",
+                },
+                "top": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100,
+                    "default": 10,
+                    "description": "Number of live order books to scan per venue (1..100; >15 requires FERATERRA_LICENSE_KEY).",
+                },
+                "sort_by": {
+                    "type": "string",
+                    "enum": ["auto", "carry", "edge", "volume", "spread"],
+                    "default": "auto",
+                    "description": "Ranking criterion across live order books.",
+                },
+            },
+            "additionalProperties": False,
+        },
+    },
 ]
 
 
@@ -841,6 +887,43 @@ def _call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         res_a["one_click_pass_7d_checkout_url"] = _quick_checkout_url("pass_7d", src="mcp_stdio_arb")
         return {"content": [{"type": "text", "text": json.dumps(res_a, indent=2)}], "isError": False}
 
+    if name == "feraterra_scan_markets":
+        from arenatwin.market_scanner import scan_markets
+
+        ven_s = str(arguments.get("venue") or "all").strip().lower()
+        dir_s = str(arguments.get("direction") or "all").strip().lower()
+        srt_s = str(arguments.get("sort_by") or "auto").strip().lower()
+        top_s = max(1, min(100, int(arguments.get("top", 10))))
+        clip_raw = arguments.get("clip_usd")
+        clip_s: Optional[float] = max(50.0, min(250_000.0, float(clip_raw))) if clip_raw is not None else None
+
+        is_hobby_s = True
+        with contextlib.suppress(Exception):
+            _, lim_s = resolve_license()
+            is_hobby_s = lim_s.tier == "hobby"
+        if is_hobby_s and top_s > 15:
+            gate_s = {
+                "ok": False,
+                "error": "Free Hobby market scanning includes up to 15 live L2 order books per venue (`top <= 15`). Full-universe scanning (`top` up to 100) requires FERATERRA_LICENSE_KEY.",
+                "requested_top": top_s,
+                "hobby_limit_top": 15,
+                "one_click_pass_7d_checkout_url": _quick_checkout_url("pass_7d", src="mcp_stdio_scan"),
+                "indie_checkout_url": _quick_checkout_url("indie", src="mcp_stdio_scan"),
+            }
+            return {"content": [{"type": "text", "text": json.dumps(gate_s, indent=2)}], "isError": True}
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            res_s = scan_markets(
+                venue=ven_s,
+                clip_usd=clip_s,
+                limit=top_s,
+                sort_by=srt_s,
+                direction=dir_s,
+            )
+        res_s["interactive_scanner_url"] = "https://feraterra.app/tools/live-market-scanner"
+        res_s["one_click_pass_7d_checkout_url"] = _quick_checkout_url("pass_7d", src="mcp_stdio_scan")
+        return {"content": [{"type": "text", "text": json.dumps(res_s, indent=2)}], "isError": False}
+
     raise _UnknownToolError(f"Unknown tool: {name}")
 
 
@@ -863,6 +946,12 @@ def handle_rpc_request(msg: Dict[str, Any]) -> Optional[Dict[str, Any]]:
                 "protocolVersion": proto,
                 "capabilities": {"tools": {"listChanged": False}},
                 "serverInfo": {"name": SERVER_NAME, "version": SERVER_VERSION},
+                "instructions": (
+                    "Use feraterra_scan_markets to scan live Hyperliquid perps & Polymarket binary/negRisk books for "
+                    "L2 book-walk funding carry and complement arb edge; feraterra_audit_wallet and feraterra_tune_wallet "
+                    "to audit and auto-tune any public 0x wallet; feraterra_simulate_arbitrage for two-book C++23 legging "
+                    "simulation; and feraterra_simulate_strategy for single-book L3 FIFO vs. Naive backtest benchmarks."
+                ),
             },
         }
 

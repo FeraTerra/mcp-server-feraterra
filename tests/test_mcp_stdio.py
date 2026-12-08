@@ -73,6 +73,7 @@ class TestFeraTerraMcpStdio(unittest.TestCase):
                     "feraterra_fetch_market_tape",
                     "feraterra_tune_wallet",
                     "feraterra_simulate_arbitrage",
+                    "feraterra_scan_markets",
                 ],
             )
 
@@ -243,6 +244,29 @@ class TestFeraTerraMcpStdio(unittest.TestCase):
         self.assertEqual(
             ag_j["one_click_pass_7d_checkout_url"],
             "https://feraterra.app/buy/pass_7d?src=mcp_stdio_arb",
+        )
+
+        with mock.patch.dict(os.environ, hobby_env, clear=True):
+            scan_gate = handle_rpc_request(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 10,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "feraterra_scan_markets",
+                        "arguments": {
+                            "venue": "hyperliquid",
+                            "top": 30,
+                        },
+                    },
+                }
+            )
+        assert scan_gate is not None
+        self.assertTrue(scan_gate["result"]["isError"], scan_gate)
+        sg_j = json.loads(scan_gate["result"]["content"][0]["text"])
+        self.assertEqual(
+            sg_j["one_click_pass_7d_checkout_url"],
+            "https://feraterra.app/buy/pass_7d?src=mcp_stdio_scan",
         )
 
 
