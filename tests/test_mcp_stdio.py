@@ -188,7 +188,7 @@ class TestFeraTerraMcpStdio(unittest.TestCase):
                 proc.stderr.close()
             proc.wait(timeout=10)
 
-        # Verify Hobby laptop gate (no license key, non-CI laptop env) returns 1-click $19 7-Day Pass URL
+        # Verify Hobby laptop gate (no license key, non-CI laptop env) returns 1-click $9 7-Day Pass URL
         from unittest import mock
         from arenatwin.license import _CI_ENV_VARS
         from feraterra_mcp.server import handle_rpc_request
@@ -256,7 +256,7 @@ class TestFeraTerraMcpStdio(unittest.TestCase):
                         "name": "feraterra_scan_markets",
                         "arguments": {
                             "venue": "hyperliquid",
-                            "top": 30,
+                            "top": 10,
                         },
                     },
                 }
@@ -264,10 +264,34 @@ class TestFeraTerraMcpStdio(unittest.TestCase):
         assert scan_gate is not None
         self.assertTrue(scan_gate["result"]["isError"], scan_gate)
         sg_j = json.loads(scan_gate["result"]["content"][0]["text"])
+        self.assertEqual(sg_j["hobby_limit_top"], 5)
+        self.assertEqual(sg_j["price_usd"], 9)
         self.assertEqual(
             sg_j["one_click_pass_7d_checkout_url"],
             "https://feraterra.app/buy/pass_7d?src=mcp_stdio_scan",
         )
+
+        sample_w = "0x" + "1" * 40
+        with mock.patch.dict(os.environ, hobby_env, clear=True):
+            tune_gate = handle_rpc_request(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 11,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "feraterra_tune_wallet",
+                        "arguments": {
+                            "wallet": sample_w,
+                            "venue": "hyperliquid",
+                        },
+                    },
+                }
+            )
+        assert tune_gate is not None
+        self.assertTrue(tune_gate["result"]["isError"], tune_gate)
+        tg_j = json.loads(tune_gate["result"]["content"][0]["text"])
+        self.assertEqual(tg_j["price_usd"], 9)
+        self.assertIn(f"wallet={sample_w}", tg_j["one_click_pass_7d_checkout_url"])
 
 
 if __name__ == "__main__":

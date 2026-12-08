@@ -48,7 +48,7 @@ def _audit_upgrade_url(wallet: str = "", *, venue: str = "auto", tier: str = "pa
         return f"https://feraterra.app/audit?upgrade={tier}"
 
 SERVER_NAME = "mcp-server-feraterra"
-SERVER_VERSION = "1.2.0"
+SERVER_VERSION = "1.2.1"
 SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 
 
@@ -439,7 +439,7 @@ TOOLS: List[Dict[str, Any]] = [
                     "minimum": 5,
                     "maximum": 1440,
                     "default": 60,
-                    "description": "Minutes of historical market tape to replay (5..1440; >60 requires FERATERRA_LICENSE_KEY).",
+                    "description": "Minutes of historical market tape to replay (5..1440; requires FERATERRA_LICENSE_KEY / $9 7-Day Pro Pass).",
                 },
                 "cancel_latency_ms": {
                     "type": "number",
@@ -556,8 +556,8 @@ TOOLS: List[Dict[str, Any]] = [
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 100,
-                    "default": 10,
-                    "description": "Number of live order books to scan per venue (1..100; >15 requires FERATERRA_LICENSE_KEY).",
+                    "default": 5,
+                    "description": "Number of live order books to scan per venue (1..100; >5 requires FERATERRA_LICENSE_KEY / $9 7-Day Pro Pass).",
                 },
                 "sort_by": {
                     "type": "string",
@@ -733,7 +733,7 @@ def _call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         if is_hobby and req_mf > 250:
             rep["capped_at_free_limit"] = 250
             rep["unlock_2000_fills_note"] = (
-                f"Free Hobby tier analyzes up to 250 fills. Unlock 2,000-fill audits & 24h sweeps in 1 click ($19 7-Day Pass): {one_click}"
+                f"Free Hobby tier analyzes up to 250 fills. Unlock 2,000-fill audits, C++23 auto-tuner & full L2 radar in 1 click ($9 7-Day Pass): {one_click}"
             )
         return {"content": [{"type": "text", "text": json.dumps(rep, indent=2)}], "isError": False}
 
@@ -807,13 +807,18 @@ def _call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         with contextlib.suppress(Exception):
             _, lim_t = resolve_license()
             is_hobby_t = lim_t.tier == "hobby"
-        if is_hobby_t and mins_t > 60:
+        if is_hobby_t:
             gate_t = {
                 "ok": False,
-                "error": "Auto-tuning against >60 minutes of historical market tape requires an Indie, Pro, or 7-Day Pass license (set FERATERRA_LICENSE_KEY).",
-                "requested_minutes": mins_t,
-                "hobby_limit_minutes": 60,
+                "requires_license": True,
+                "price_usd": 9,
+                "error": (
+                    "Closed-loop C++23 wallet auto-tuning (`feraterra_tune_wallet`) requires an active Fera Terra license "
+                    "(set FERATERRA_LICENSE_KEY — $9 One-Time 7-Day Pro Pass, Indie, Pro, or Team). "
+                    "Use `feraterra_audit_wallet` for free bleed diagnostics."
+                ),
                 "one_click_pass_7d_checkout_url": _quick_checkout_url("pass_7d", wallet=raw_w, venue=tun_venue, src="mcp_stdio_tune"),
+                "indie_checkout_url": _quick_checkout_url("indie", wallet=raw_w, venue=tun_venue, src="mcp_stdio_tune"),
             }
             return {"content": [{"type": "text", "text": json.dumps(gate_t, indent=2)}], "isError": True}
         cancel_t = float(arguments["cancel_latency_ms"]) if arguments.get("cancel_latency_ms") is not None else None
@@ -893,7 +898,7 @@ def _call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         ven_s = str(arguments.get("venue") or "all").strip().lower()
         dir_s = str(arguments.get("direction") or "all").strip().lower()
         srt_s = str(arguments.get("sort_by") or "auto").strip().lower()
-        top_s = max(1, min(100, int(arguments.get("top", 10))))
+        top_s = max(1, min(100, int(arguments.get("top", 5))))
         clip_raw = arguments.get("clip_usd")
         clip_s: Optional[float] = max(50.0, min(250_000.0, float(clip_raw))) if clip_raw is not None else None
 
@@ -901,12 +906,14 @@ def _call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         with contextlib.suppress(Exception):
             _, lim_s = resolve_license()
             is_hobby_s = lim_s.tier == "hobby"
-        if is_hobby_s and top_s > 15:
+        if is_hobby_s and top_s > 5:
             gate_s = {
                 "ok": False,
-                "error": "Free Hobby market scanning includes up to 15 live L2 order books per venue (`top <= 15`). Full-universe scanning (`top` up to 100) requires FERATERRA_LICENSE_KEY.",
+                "requires_license": True,
+                "price_usd": 9,
+                "error": "Free Hobby market scanning includes Top 5 live L2 order books per venue (`top <= 5`). Full-universe scanning (`top` up to 100) requires FERATERRA_LICENSE_KEY ($9 One-Time 7-Day Pro Pass).",
                 "requested_top": top_s,
-                "hobby_limit_top": 15,
+                "hobby_limit_top": 5,
                 "one_click_pass_7d_checkout_url": _quick_checkout_url("pass_7d", src="mcp_stdio_scan"),
                 "indie_checkout_url": _quick_checkout_url("indie", src="mcp_stdio_scan"),
             }
