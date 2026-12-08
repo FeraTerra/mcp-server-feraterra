@@ -71,6 +71,8 @@ class TestFeraTerraMcpStdio(unittest.TestCase):
                     "feraterra_audit_wallet",
                     "feraterra_optimize_spread",
                     "feraterra_fetch_market_tape",
+                    "feraterra_tune_wallet",
+                    "feraterra_simulate_arbitrage",
                 ],
             )
 
@@ -153,6 +155,31 @@ class TestFeraTerraMcpStdio(unittest.TestCase):
                 pm_summary["one_click_pass_7d_checkout_url"],
                 "https://feraterra.app/buy/pass_7d?src=mcp_stdio_simulate",
             )
+
+            arb_pm = rpc(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 8,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "feraterra_simulate_arbitrage",
+                        "arguments": {
+                            "scenario": "polymarket_complement_arb",
+                            "execution_mode": "simultaneous_ioc",
+                            "steps": 32,
+                            "order_latency_ms": 35.0,
+                        },
+                    },
+                }
+            )
+            self.assertFalse(arb_pm["result"]["isError"], arb_pm)
+            arb_j = json.loads(arb_pm["result"]["content"][0]["text"])
+            self.assertEqual(arb_j["scenario"], "polymarket_complement_arb")
+            self.assertGreater(arb_j["legged_unhedged_cycles"], 0)
+            self.assertEqual(
+                arb_j["one_click_pass_7d_checkout_url"],
+                "https://feraterra.app/buy/pass_7d?src=mcp_stdio_arb",
+            )
         finally:
             proc.stdin.close()
             proc.stdout.close()
@@ -193,6 +220,29 @@ class TestFeraTerraMcpStdio(unittest.TestCase):
         self.assertEqual(
             fg_j["one_click_pass_7d_checkout_url"],
             "https://feraterra.app/buy/pass_7d?src=mcp_stdio_fetch",
+        )
+
+        with mock.patch.dict(os.environ, hobby_env, clear=True):
+            arb_gate = handle_rpc_request(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 9,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "feraterra_simulate_arbitrage",
+                        "arguments": {
+                            "scenario": "hyperliquid_basis_carry",
+                            "steps": 40,
+                        },
+                    },
+                }
+            )
+        assert arb_gate is not None
+        self.assertTrue(arb_gate["result"]["isError"], arb_gate)
+        ag_j = json.loads(arb_gate["result"]["content"][0]["text"])
+        self.assertEqual(
+            ag_j["one_click_pass_7d_checkout_url"],
+            "https://feraterra.app/buy/pass_7d?src=mcp_stdio_arb",
         )
 
 

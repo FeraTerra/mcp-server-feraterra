@@ -48,7 +48,7 @@ def _audit_upgrade_url(wallet: str = "", *, venue: str = "auto", tier: str = "pa
         return f"https://feraterra.app/audit?upgrade={tier}"
 
 SERVER_NAME = "mcp-server-feraterra"
-SERVER_VERSION = "1.0.10"
+SERVER_VERSION = "1.1.0"
 SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 
 
@@ -415,6 +415,92 @@ TOOLS: List[Dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "feraterra_tune_wallet",
+        "description": (
+            "Closed-loop C++23 wallet auto-tuner: audits any public Hyperliquid or Polymarket 0x wallet (or 'sample'), "
+            "locks onto its #1 bleeding market, pulls recent live market tape + L2 depth, sweeps half-spreads in the "
+            "C++23 L3 FIFO engine, and outputs the optimal half-spread + calibrated `feraterra guard` circuit breaker."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "wallet": {
+                    "type": "string",
+                    "description": "42-character 0x Hyperliquid or Polymarket wallet address (or 'sample' / 'sample_polymarket').",
+                },
+                "venue": {
+                    "type": "string",
+                    "enum": ["auto", "hyperliquid", "polymarket"],
+                    "default": "auto",
+                },
+                "minutes": {
+                    "type": "integer",
+                    "minimum": 5,
+                    "maximum": 1440,
+                    "default": 60,
+                    "description": "Minutes of historical market tape to replay (5..1440; >60 requires FERATERRA_LICENSE_KEY).",
+                },
+                "cancel_latency_ms": {
+                    "type": "number",
+                    "minimum": 0.0,
+                    "maximum": 500.0,
+                    "default": 140.0,
+                },
+            },
+            "required": ["wallet"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "feraterra_simulate_arbitrage",
+        "description": (
+            "Simulate two-book Polymarket YES+NO complement arbitrage or Hyperliquid BTC-SPOT + BTC-PERP basis carry "
+            "inside a shared C++23 L3 FIFO matching engine, quantifying legging-risk failures, broken-leg emergency "
+            "flatten slippage, perp funding accruals, and Naive vs. Real C++23 multi-leg PnL."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "scenario": {
+                    "type": "string",
+                    "enum": ["polymarket_complement_arb", "hyperliquid_basis_carry"],
+                    "default": "polymarket_complement_arb",
+                },
+                "execution_mode": {
+                    "type": "string",
+                    "enum": ["simultaneous_ioc", "maker_hedge_taker", "passive_maker_both"],
+                    "default": "simultaneous_ioc",
+                },
+                "steps": {
+                    "type": "integer",
+                    "minimum": 10,
+                    "maximum": 1000,
+                    "default": 60,
+                    "description": "Number of 100ms two-book steps (10..1000; hyperliquid_basis_carry or >80 steps requires FERATERRA_LICENSE_KEY).",
+                },
+                "order_latency_ms": {
+                    "type": "number",
+                    "minimum": 0.0,
+                    "maximum": 500.0,
+                    "default": 25.0,
+                },
+                "cancel_latency_ms": {
+                    "type": "number",
+                    "minimum": 0.0,
+                    "maximum": 500.0,
+                    "default": 120.0,
+                },
+                "min_edge_bps": {
+                    "type": "number",
+                    "minimum": 5.0,
+                    "maximum": 1000.0,
+                    "default": 150.0,
+                },
+            },
+            "additionalProperties": False,
+        },
+    },
 ]
 
 
@@ -629,6 +715,96 @@ def _call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
             sym = str(arguments.get("symbol") or "BTC").strip()
             res_f = fetch_hyperliquid_trace(symbol=sym, out_path=out_p, minutes=mins)
         return {"content": [{"type": "text", "text": json.dumps(res_f, indent=2)}], "isError": False}
+
+    if name == "feraterra_tune_wallet":
+        from arenatwin.live_tools import tune_wallet_execution
+        from arenatwin.wallet_audit import (
+            fetch_sample_active_hyperliquid_wallet,
+            fetch_sample_active_polymarket_wallet,
+        )
+
+        raw_w = str(arguments.get("wallet") or "").strip()
+        tun_venue = str(arguments.get("venue") or "auto").strip().lower() or "auto"
+        if tun_venue not in ("auto", "hyperliquid", "polymarket"):
+            raise ValueError(f"Unsupported venue {tun_venue!r}; choose 'auto', 'hyperliquid', or 'polymarket'.")
+        if raw_w.lower() in ("sample", "sample_polymarket", "sample_hyperliquid"):
+            if raw_w.lower() == "sample_polymarket" or tun_venue == "polymarket":
+                raw_w = fetch_sample_active_polymarket_wallet()
+                tun_venue = "polymarket"
+            else:
+                raw_w = fetch_sample_active_hyperliquid_wallet("BTC")
+                tun_venue = "hyperliquid"
+        mins_t = max(5, min(1440, int(arguments.get("minutes", 60))))
+        is_hobby_t = True
+        with contextlib.suppress(Exception):
+            _, lim_t = resolve_license()
+            is_hobby_t = lim_t.tier == "hobby"
+        if is_hobby_t and mins_t > 60:
+            gate_t = {
+                "ok": False,
+                "error": "Auto-tuning against >60 minutes of historical market tape requires an Indie, Pro, or 7-Day Pass license (set FERATERRA_LICENSE_KEY).",
+                "requested_minutes": mins_t,
+                "hobby_limit_minutes": 60,
+                "one_click_pass_7d_checkout_url": _quick_checkout_url("pass_7d", wallet=raw_w, venue=tun_venue, src="mcp_stdio_tune"),
+            }
+            return {"content": [{"type": "text", "text": json.dumps(gate_t, indent=2)}], "isError": True}
+        cancel_t = float(arguments["cancel_latency_ms"]) if arguments.get("cancel_latency_ms") is not None else None
+        with contextlib.redirect_stdout(io.StringIO()):
+            res_t = tune_wallet_execution(
+                wallet=raw_w,
+                run_sim_fn=run_step_sequence_simulation,
+                venue=tun_venue,
+                max_fills=250 if is_hobby_t else 1000,
+                minutes=mins_t,
+                spreads=(1, 2, 3, 5, 8),
+                cancel_latency_ms=cancel_t,
+            )
+        res_t["one_click_pass_7d_checkout_url"] = _quick_checkout_url(
+            "pass_7d",
+            wallet=str(res_t.get("wallet") or raw_w),
+            venue=str(res_t.get("venue") or tun_venue),
+            src="mcp_stdio_tune",
+        )
+        return {"content": [{"type": "text", "text": json.dumps(res_t, indent=2)}], "isError": False}
+
+    if name == "feraterra_simulate_arbitrage":
+        from arenatwin.arb_simulator import run_arbitrage_simulation
+
+        scen_a = str(arguments.get("scenario") or "polymarket_complement_arb").strip().lower()
+        mode_a = str(arguments.get("execution_mode") or "simultaneous_ioc").strip().lower()
+        steps_a = max(10, min(1000, int(arguments.get("steps", 60))))
+        ord_a = max(0.0, min(500.0, float(arguments.get("order_latency_ms", 25.0))))
+        can_a = max(0.0, min(500.0, float(arguments.get("cancel_latency_ms", 120.0))))
+        def_edg = 150.0 if scen_a == "polymarket_complement_arb" else 15.0
+        edg_a = max(5.0, min(1000.0, float(arguments.get("min_edge_bps", def_edg))))
+        is_hobby_a = True
+        with contextlib.suppress(Exception):
+            _, lim_a = resolve_license()
+            is_hobby_a = lim_a.tier == "hobby"
+        if is_hobby_a and (scen_a != "polymarket_complement_arb" or steps_a > 80):
+            gate_a = {
+                "ok": False,
+                "error": "Free Hobby arb-sim includes `polymarket_complement_arb` up to 80 steps. Two-book `hyperliquid_basis_carry` and >80-step multi-leg simulations require FERATERRA_LICENSE_KEY.",
+                "requested_scenario": scen_a,
+                "requested_steps": steps_a,
+                "one_click_pass_7d_checkout_url": _quick_checkout_url("pass_7d", src="mcp_stdio_arb"),
+                "indie_checkout_url": _quick_checkout_url("indie", src="mcp_stdio_arb"),
+            }
+            return {"content": [{"type": "text", "text": json.dumps(gate_a, indent=2)}], "isError": True}
+        clip_a = 50 if scen_a == "polymarket_complement_arb" else 20
+        with contextlib.redirect_stdout(io.StringIO()):
+            res_a = run_arbitrage_simulation(
+                scenario=scen_a,
+                execution_mode=mode_a,
+                steps=steps_a,
+                order_latency_ms=ord_a,
+                cancel_latency_ms=can_a,
+                min_edge_bps=edg_a,
+                clip_lots=clip_a,
+            )
+        res_a["interactive_calculator_url"] = "https://feraterra.app/tools/arbitrage-legging-calculator"
+        res_a["one_click_pass_7d_checkout_url"] = _quick_checkout_url("pass_7d", src="mcp_stdio_arb")
+        return {"content": [{"type": "text", "text": json.dumps(res_a, indent=2)}], "isError": False}
 
     raise _UnknownToolError(f"Unknown tool: {name}")
 

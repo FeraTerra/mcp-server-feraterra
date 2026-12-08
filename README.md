@@ -30,6 +30,8 @@ Instead of letting coding agents validate trading bots with naive mid-price fill
 | `feraterra_audit_wallet` | Audit any public Hyperliquid or Polymarket `0x` wallet address (zero keys) across real recent fills and 1-minute post-fill prices to quantify fee drag and 60-second stale-quote pick-off losses. |
 | `feraterra_optimize_spread` | Sweep passive maker half-spreads inside the C++23 L3 FIFO matching engine at a given cancel latency and rank which spread maximizes real net PnL. |
 | `feraterra_fetch_market_tape` | Fetch real recent 1-minute Hyperliquid perp candles or Polymarket binary CLOB price history + live L2 depth profile into a deterministic `.trace.jsonl` file (zero Tardis CSVs required). |
+| `feraterra_tune_wallet` | Closed-loop C++23 wallet auto-tuner: audits any `0x` wallet, pulls live market tape on its #1 bleeding market, sweeps half-spreads in C++23 FIFO simulation, and outputs a calibrated `feraterra guard` circuit breaker. |
+| `feraterra_simulate_arbitrage` | Synchronized two-book C++23 L3 FIFO simulator for Polymarket `YES+NO` complement arbitrage and Hyperliquid `SPOT+PERP` basis carry (legging failures, broken-leg flatten slippage, and perp funding). |
 
 ---
 
