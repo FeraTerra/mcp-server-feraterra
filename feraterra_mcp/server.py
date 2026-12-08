@@ -48,7 +48,7 @@ def _audit_upgrade_url(wallet: str = "", *, venue: str = "auto", tier: str = "pa
         return f"https://feraterra.app/audit?upgrade={tier}"
 
 SERVER_NAME = "mcp-server-feraterra"
-SERVER_VERSION = "1.1.0"
+SERVER_VERSION = "1.1.1"
 SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 
 
@@ -497,6 +497,28 @@ TOOLS: List[Dict[str, Any]] = [
                     "maximum": 1000.0,
                     "default": 150.0,
                 },
+                "live": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "Pull real live Polymarket YES+NO books or Hyperliquid funding/oracle/L2 books into the two-book C++23 engine.",
+                },
+                "slug": {
+                    "type": "string",
+                    "default": "",
+                    "description": "Optional Polymarket market slug when live=true.",
+                },
+                "symbol": {
+                    "type": "string",
+                    "default": "BTC",
+                    "description": "Hyperliquid perp coin symbol (e.g. BTC, ETH, SOL, HYPE) when live=true.",
+                },
+                "minutes": {
+                    "type": "integer",
+                    "minimum": 5,
+                    "maximum": 1440,
+                    "default": 30,
+                    "description": "Minutes of live historical tape when live=true (5..1440; >30 requires FERATERRA_LICENSE_KEY).",
+                },
             },
             "additionalProperties": False,
         },
@@ -775,18 +797,27 @@ def _call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         steps_a = max(10, min(1000, int(arguments.get("steps", 60))))
         ord_a = max(0.0, min(500.0, float(arguments.get("order_latency_ms", 25.0))))
         can_a = max(0.0, min(500.0, float(arguments.get("cancel_latency_ms", 120.0))))
-        def_edg = 150.0 if scen_a == "polymarket_complement_arb" else 15.0
+        is_live_a = bool(arguments.get("live", False))
+        slug_a = str(arguments.get("slug") or "").strip()
+        sym_a = str(arguments.get("symbol") or "BTC").strip() or "BTC"
+        mins_a = max(5, min(1440, int(arguments.get("minutes", 30))))
+        def_edg = 150.0 if scen_a == "polymarket_complement_arb" else (5.0 if is_live_a else 15.0)
         edg_a = max(5.0, min(1000.0, float(arguments.get("min_edge_bps", def_edg))))
         is_hobby_a = True
         with contextlib.suppress(Exception):
             _, lim_a = resolve_license()
             is_hobby_a = lim_a.tier == "hobby"
-        if is_hobby_a and (scen_a != "polymarket_complement_arb" or steps_a > 80):
+        if is_hobby_a and (
+            scen_a != "polymarket_complement_arb"
+            or (not is_live_a and steps_a > 80)
+            or (is_live_a and mins_a > 30)
+        ):
             gate_a = {
                 "ok": False,
-                "error": "Free Hobby arb-sim includes `polymarket_complement_arb` up to 80 steps. Two-book `hyperliquid_basis_carry` and >80-step multi-leg simulations require FERATERRA_LICENSE_KEY.",
+                "error": "Free Hobby arb-sim includes `polymarket_complement_arb` up to 80 steps (or `live=true` up to 30 minutes). Two-book `hyperliquid_basis_carry` and extended horizons require FERATERRA_LICENSE_KEY.",
                 "requested_scenario": scen_a,
                 "requested_steps": steps_a,
+                "requested_minutes": mins_a,
                 "one_click_pass_7d_checkout_url": _quick_checkout_url("pass_7d", src="mcp_stdio_arb"),
                 "indie_checkout_url": _quick_checkout_url("indie", src="mcp_stdio_arb"),
             }
@@ -801,6 +832,10 @@ def _call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
                 cancel_latency_ms=can_a,
                 min_edge_bps=edg_a,
                 clip_lots=clip_a,
+                live=is_live_a,
+                slug=slug_a,
+                symbol=sym_a,
+                minutes=mins_a,
             )
         res_a["interactive_calculator_url"] = "https://feraterra.app/tools/arbitrage-legging-calculator"
         res_a["one_click_pass_7d_checkout_url"] = _quick_checkout_url("pass_7d", src="mcp_stdio_arb")

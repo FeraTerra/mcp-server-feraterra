@@ -8,7 +8,7 @@
     "url": "https://github.com/FeraTerra/mcp-server-feraterra",
     "source": "github"
   },
-  "version": "1.1.0",
+  "version": "1.1.1",
   "remotes": [
     {
       "type": "streamable-http",
@@ -19,7 +19,7 @@
     {
       "registryType": "npm",
       "identifier": "mcp-server-feraterra",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "transport": {
         "type": "stdio"
       }
@@ -27,14 +27,14 @@
     {
       "registryType": "pypi",
       "identifier": "mcp-server-feraterra",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "transport": {
         "type": "stdio"
       }
     },
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/feraterra/mcp-server-feraterra:1.1.0",
+      "identifier": "ghcr.io/feraterra/mcp-server-feraterra:1.1.1",
       "transport": {
         "type": "stdio"
       }
