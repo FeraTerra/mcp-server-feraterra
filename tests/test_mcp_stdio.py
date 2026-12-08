@@ -74,6 +74,8 @@ class TestFeraTerraMcpStdio(unittest.TestCase):
                     "feraterra_tune_wallet",
                     "feraterra_simulate_arbitrage",
                     "feraterra_scan_markets",
+                    "feraterra_simulate_copy_trade",
+                    "feraterra_capture_ws_tape",
                 ],
             )
 

@@ -48,7 +48,7 @@ def _audit_upgrade_url(wallet: str = "", *, venue: str = "auto", tier: str = "pa
         return f"https://feraterra.app/audit?upgrade={tier}"
 
 SERVER_NAME = "mcp-server-feraterra"
-SERVER_VERSION = "1.2.1"
+SERVER_VERSION = "1.3.0"
 SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 
 
@@ -569,6 +569,91 @@ TOOLS: List[Dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "feraterra_simulate_copy_trade",
+        "description": (
+            "Simulate copying any public Hyperliquid or Polymarket 0x whale address (or 'sample') under real follower "
+            "execution friction: maker-to-taker fee flip, bid-ask spread-cross penalty, live L2 order-book depth walk "
+            "at `clip_usd`, reaction-lag adverse drift (`100ms..60s`), breakeven max copy latency, and passive "
+            "limit-mirror Winner's Curse missed runaway moves."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "wallet": {
+                    "type": "string",
+                    "description": "42-character 0x Hyperliquid or Polymarket wallet address (or 'sample' / 'sample_polymarket').",
+                },
+                "venue": {
+                    "type": "string",
+                    "enum": ["auto", "hyperliquid", "polymarket"],
+                    "default": "auto",
+                },
+                "clip_usd": {
+                    "type": "number",
+                    "minimum": 10.0,
+                    "maximum": 250000.0,
+                    "default": 500.0,
+                },
+                "reaction_delay_ms": {
+                    "type": "number",
+                    "minimum": 25.0,
+                    "maximum": 300000.0,
+                    "default": 2000.0,
+                },
+                "max_fills": {
+                    "type": "integer",
+                    "minimum": 10,
+                    "maximum": 2000,
+                    "default": 50,
+                    "description": "Recent fills to simulate (Hobby free: <=50; >50 + full 9-point latency curve requires FERATERRA_LICENSE_KEY / $9 7-Day Pro Pass).",
+                },
+            },
+            "required": ["wallet"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "feraterra_capture_ws_tape",
+        "description": (
+            "Stream sub-second live WebSocket L2 snapshots/deltas and aggressor trade prints from Hyperliquid "
+            "(`wss://api.hyperliquid.xyz/ws`) or Polymarket (`wss://ws-subscriptions-clob.polymarket.com/ws/market`) "
+            "directly into a deterministic `.trace.jsonl` tape for C++23 replay (`feraterra_replay_trace`)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "venue": {
+                    "type": "string",
+                    "enum": ["hyperliquid", "polymarket"],
+                    "default": "hyperliquid",
+                },
+                "symbol": {
+                    "type": "string",
+                    "default": "BTC",
+                    "description": "Hyperliquid coin(s) (e.g. 'BTC' or 'BTC,ETH,SOL'; >1 symbol requires FERATERRA_LICENSE_KEY).",
+                },
+                "slug": {
+                    "type": "string",
+                    "default": "",
+                    "description": "Optional Polymarket market slug when venue='polymarket'.",
+                },
+                "duration_sec": {
+                    "type": "number",
+                    "minimum": 1.0,
+                    "maximum": 86400.0,
+                    "default": 20.0,
+                    "description": "Capture duration in seconds (Hobby free: <=60s; >60s requires FERATERRA_LICENSE_KEY).",
+                },
+                "out_path": {
+                    "type": "string",
+                    "description": "Destination `.trace.jsonl` file path.",
+                },
+            },
+            "required": ["out_path"],
+            "additionalProperties": False,
+        },
+    },
 ]
 
 
@@ -930,6 +1015,104 @@ def _call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         res_s["interactive_scanner_url"] = "https://feraterra.app/tools/live-market-scanner"
         res_s["one_click_pass_7d_checkout_url"] = _quick_checkout_url("pass_7d", src="mcp_stdio_scan")
         return {"content": [{"type": "text", "text": json.dumps(res_s, indent=2)}], "isError": False}
+
+    if name == "feraterra_simulate_copy_trade":
+        from arenatwin.copy_simulator import simulate_copy_trading
+        from arenatwin.wallet_audit import (
+            fetch_sample_active_hyperliquid_wallet,
+            fetch_sample_active_polymarket_wallet,
+        )
+
+        raw_w_c = str(arguments.get("wallet") or "").strip()
+        ven_c = str(arguments.get("venue") or "auto").strip().lower() or "auto"
+        if ven_c not in ("auto", "hyperliquid", "polymarket"):
+            raise ValueError(f"Unsupported venue {ven_c!r}; choose 'auto', 'hyperliquid', or 'polymarket'.")
+        clip_c = max(10.0, min(250_000.0, float(arguments.get("clip_usd", 500.0))))
+        delay_c = max(25.0, min(300_000.0, float(arguments.get("reaction_delay_ms", 2000.0))))
+        req_mf_c = max(10, min(2000, int(arguments.get("max_fills", 50))))
+
+        is_hobby_c = True
+        with contextlib.suppress(Exception):
+            _, lim_c = resolve_license()
+            is_hobby_c = lim_c.tier == "hobby"
+        if is_hobby_c and req_mf_c > 50:
+            gate_c = {
+                "ok": False,
+                "requires_license": True,
+                "price_usd": 9,
+                "error": (
+                    "Free Hobby copy-trade simulation covers up to 50 recent fills (`max_fills <= 50`). "
+                    "Deep 2,000-fill copy audits, full 9-point 100ms..60s latency curves, and complete coin allowlists "
+                    "require FERATERRA_LICENSE_KEY ($9 One-Time 7-Day Pro Pass)."
+                ),
+                "requested_max_fills": req_mf_c,
+                "hobby_limit_max_fills": 50,
+                "one_click_pass_7d_checkout_url": _quick_checkout_url("pass_7d", wallet=raw_w_c, venue=ven_c, src="mcp_stdio_copy"),
+                "indie_checkout_url": _quick_checkout_url("indie", wallet=raw_w_c, venue=ven_c, src="mcp_stdio_copy"),
+            }
+            return {"content": [{"type": "text", "text": json.dumps(gate_c, indent=2)}], "isError": True}
+
+        if raw_w_c.lower() in ("sample", "sample_polymarket", "sample_hyperliquid"):
+            if raw_w_c.lower() == "sample_polymarket" or ven_c == "polymarket":
+                raw_w_c = fetch_sample_active_polymarket_wallet()
+                ven_c = "polymarket"
+            else:
+                raw_w_c = fetch_sample_active_hyperliquid_wallet("BTC")
+                ven_c = "hyperliquid"
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            res_c = simulate_copy_trading(
+                raw_w_c,
+                venue=ven_c,
+                clip_usd=clip_c,
+                reaction_delay_ms=delay_c,
+                max_fills=req_mf_c,
+                is_licensed=not is_hobby_c,
+            )
+        res_c["interactive_audit_url"] = f"https://feraterra.app/audit?wallet={res_c['wallet']}&venue={res_c['venue']}"
+        res_c["one_click_pass_7d_checkout_url"] = _quick_checkout_url(
+            "pass_7d",
+            wallet=str(res_c.get("wallet") or ""),
+            venue=str(res_c.get("venue") or ven_c),
+            src="mcp_stdio_copy",
+        )
+        return {"content": [{"type": "text", "text": json.dumps(res_c, indent=2)}], "isError": False}
+
+    if name == "feraterra_capture_ws_tape":
+        from arenatwin.ws_capture import capture_live_ws_trace
+
+        ven_cap = str(arguments.get("venue") or "hyperliquid").strip().lower()
+        sym_cap = str(arguments.get("symbol") or "").strip()
+        slug_cap = str(arguments.get("slug") or "").strip()
+        dur_cap = max(0.5, min(86_400.0, float(arguments.get("duration_sec", 20.0))))
+        out_cap = pathlib.Path(str(arguments["out_path"])).expanduser().resolve()
+
+        is_hobby_cap = True
+        with contextlib.suppress(Exception):
+            _, lim_cap = resolve_license()
+            is_hobby_cap = lim_cap.tier == "hobby"
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                res_cap = capture_live_ws_trace(
+                    venue=ven_cap,
+                    symbol=sym_cap,
+                    slug=slug_cap,
+                    out_path=out_cap,
+                    duration_sec=dur_cap,
+                    is_licensed=not is_hobby_cap,
+                    enforce_tier_limits=True,
+                )
+        except PermissionError as perm_exc:
+            gate_cap = {
+                "ok": False,
+                "requires_license": True,
+                "price_usd": 9,
+                "error": str(perm_exc),
+                "one_click_pass_7d_checkout_url": _quick_checkout_url("pass_7d", venue=ven_cap, src="mcp_stdio_capture"),
+            }
+            return {"content": [{"type": "text", "text": json.dumps(gate_cap, indent=2)}], "isError": True}
+        res_cap["one_click_pass_7d_checkout_url"] = _quick_checkout_url("pass_7d", venue=ven_cap, src="mcp_stdio_capture")
+        return {"content": [{"type": "text", "text": json.dumps(res_cap, indent=2)}], "isError": False}
 
     raise _UnknownToolError(f"Unknown tool: {name}")
 
