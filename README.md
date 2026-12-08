@@ -1,6 +1,6 @@
 <!-- mcp-name: io.github.FeraTerra/mcp-server-feraterra -->
 
-# `mcp-server-feraterra` — Polymarket & Hyperliquid Backtesting MCP Server
+# `mcp-server-feraterra`: Polymarket & Hyperliquid Backtesting MCP Server
 
 [![MCP Server Stdio & C++23 Engine CI](https://github.com/FeraTerra/mcp-server-feraterra/actions/workflows/ci.yml/badge.svg)](https://github.com/FeraTerra/mcp-server-feraterra/actions/workflows/ci.yml)
 [![PyPI - mcp-server-feraterra](https://img.shields.io/pypi/v/mcp-server-feraterra.svg)](https://pypi.org/project/mcp-server-feraterra/)
@@ -14,7 +14,7 @@
 
 Model Context Protocol (`stdio` JSON-RPC 2.0) server giving **Claude Code**, **Cursor**, **Claude Desktop**, and **Windsurf** direct access to [**Fera Terra**](https://feraterra.app)'s local C++23 L3 FIFO order-book matching engine (`pip install feraterra`).
 
-Instead of letting coding agents validate trading bots with naive mid-price fill assumptions, `mcp-server-feraterra` lets your AI coding agent test Polymarket (`$0.001` binary claim books) and Hyperliquid (`BTC-PERP`, `ETH-PERP`, `SOL-PERP` ALO perps) strategies against real resting queue priority, taker sweeps, and cancel-window latency — **100% locally on your machine with zero API keys**.
+Instead of letting coding agents validate trading bots with naive mid-price fill assumptions, `mcp-server-feraterra` lets your AI coding agent test Polymarket (`$0.001` binary claim books) and Hyperliquid (`BTC-PERP`, `ETH-PERP`, `SOL-PERP` ALO perps) strategies against real resting queue priority, taker sweeps, and cancel-window latency (**100% locally on your machine with zero API keys**).
 
 ---
 
@@ -33,6 +33,8 @@ Instead of letting coding agents validate trading bots with naive mid-price fill
 | `feraterra_tune_wallet` | Closed-loop C++23 wallet auto-tuner: audits any `0x` wallet, pulls live market tape on its #1 bleeding market, sweeps half-spreads in C++23 FIFO simulation, and outputs a calibrated `feraterra guard` circuit breaker. |
 | `feraterra_simulate_arbitrage` | Synchronized two-book C++23 L3 FIFO simulator for Polymarket `YES+NO` complement arbitrage and Hyperliquid `SPOT+PERP` basis carry (legging failures, broken-leg flatten slippage, and perp funding). |
 | `feraterra_scan_markets` | Live Hyperliquid perpetual (`l2Book` depth-walk) and Polymarket binary / exhaustive `negRisk` slate (`POST /books` equal-share bundle walk) opportunity & execution-drag scanner. |
+| `feraterra_simulate_copy_trade` | Empirical `0x` whale copy-trade feasibility simulator measuring maker-to-taker fee flips, L2 book-walk slippage, and reaction-delay decay (`100ms..60s`). |
+| `feraterra_capture_ws_tape` | Sub-second live WebSocket L2 order-book + trade-print tape recorder writing deterministic `.trace.jsonl` files for C++23 replay and spread optimization. |
 
 ---
 
@@ -114,8 +116,10 @@ View [`FeraTerra/mcp-server-feraterra` on Glama](https://glama.ai/mcp/servers/Fe
 
 ## Links
 
+- **Operational Manual & License Activation (`FERATERRA_LICENSE_KEY`):** [https://feraterra.app/docs](https://feraterra.app/docs)
 - **Website & Interactive Sandbox:** [https://feraterra.app](https://feraterra.app)
-- **Live Hyperliquid & Polymarket `0x` Wallet Audit:** [https://feraterra.app/audit](https://feraterra.app/audit)
+- **Live Hyperliquid & Polymarket `0x` Wallet Audit & Copy-Sim:** [https://feraterra.app/audit](https://feraterra.app/audit)
+- **Quickstart Recipes Repository:** [https://github.com/FeraTerra/feraterra-quickstart](https://github.com/FeraTerra/feraterra-quickstart)
 - **Free Execution Fee & Slippage Calculators:** [https://feraterra.app/tools](https://feraterra.app/tools)
 - **Cursor & Windsurf Extension (Open VSX):** [https://open-vsx.org/extension/FeraTerra/feraterra-quant](https://open-vsx.org/extension/FeraTerra/feraterra-quant)
 - **Polymarket Starter Repo:** [https://github.com/FeraTerra/polymarket-paper-trading](https://github.com/FeraTerra/polymarket-paper-trading)

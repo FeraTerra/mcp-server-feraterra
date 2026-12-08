@@ -85,7 +85,7 @@ def main() -> None:
 
     if ns.tag:
         run_git(["add", "-A"])
-        run_git(["commit", "-m", f"Release v{ns.version} — unified OIDC publish across npm, PyPI, GHCR & MCP Registry"])
+        run_git(["commit", "-m", f"Release v{ns.version}: unified OIDC publish across npm, PyPI, GHCR & MCP Registry"])
         run_git(["tag", "-f", f"v{ns.version}"])
         print(f"Created commit and git tag v{ns.version}.")
     if ns.push:

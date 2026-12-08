@@ -48,7 +48,7 @@ def _audit_upgrade_url(wallet: str = "", *, venue: str = "auto", tier: str = "pa
         return f"https://feraterra.app/audit?upgrade={tier}"
 
 SERVER_NAME = "mcp-server-feraterra"
-SERVER_VERSION = "1.3.0"
+SERVER_VERSION = "1.3.2"
 SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 
 
@@ -858,6 +858,7 @@ def _call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
                     "hobby_limit_minutes": 60,
                     "one_click_pass_7d_checkout_url": _quick_checkout_url("pass_7d", src="mcp_stdio_fetch"),
                     "indie_checkout_url": _quick_checkout_url("indie", src="mcp_stdio_fetch"),
+                    "docs_license_setup_url": "https://feraterra.app/docs#license",
                 }
                 return {"content": [{"type": "text", "text": json.dumps(gate_payload, indent=2)}], "isError": True}
         slug = str(arguments.get("slug") or "").strip()
@@ -899,11 +900,12 @@ def _call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
                 "price_usd": 9,
                 "error": (
                     "Closed-loop C++23 wallet auto-tuning (`feraterra_tune_wallet`) requires an active Fera Terra license "
-                    "(set FERATERRA_LICENSE_KEY — $9 One-Time 7-Day Pro Pass, Indie, Pro, or Team). "
+                    "(set FERATERRA_LICENSE_KEY: $9 One-Time 7-Day Pro Pass, Indie, Pro, or Team). "
                     "Use `feraterra_audit_wallet` for free bleed diagnostics."
                 ),
                 "one_click_pass_7d_checkout_url": _quick_checkout_url("pass_7d", wallet=raw_w, venue=tun_venue, src="mcp_stdio_tune"),
                 "indie_checkout_url": _quick_checkout_url("indie", wallet=raw_w, venue=tun_venue, src="mcp_stdio_tune"),
+                "docs_license_setup_url": "https://feraterra.app/docs#license",
             }
             return {"content": [{"type": "text", "text": json.dumps(gate_t, indent=2)}], "isError": True}
         cancel_t = float(arguments["cancel_latency_ms"]) if arguments.get("cancel_latency_ms") is not None else None
@@ -1001,6 +1003,7 @@ def _call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
                 "hobby_limit_top": 5,
                 "one_click_pass_7d_checkout_url": _quick_checkout_url("pass_7d", src="mcp_stdio_scan"),
                 "indie_checkout_url": _quick_checkout_url("indie", src="mcp_stdio_scan"),
+                "docs_license_setup_url": "https://feraterra.app/docs#license",
             }
             return {"content": [{"type": "text", "text": json.dumps(gate_s, indent=2)}], "isError": True}
 
@@ -1049,6 +1052,7 @@ def _call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
                 "hobby_limit_max_fills": 50,
                 "one_click_pass_7d_checkout_url": _quick_checkout_url("pass_7d", wallet=raw_w_c, venue=ven_c, src="mcp_stdio_copy"),
                 "indie_checkout_url": _quick_checkout_url("indie", wallet=raw_w_c, venue=ven_c, src="mcp_stdio_copy"),
+                "docs_license_setup_url": "https://feraterra.app/docs#license",
             }
             return {"content": [{"type": "text", "text": json.dumps(gate_c, indent=2)}], "isError": True}
 
@@ -1109,6 +1113,7 @@ def _call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
                 "price_usd": 9,
                 "error": str(perm_exc),
                 "one_click_pass_7d_checkout_url": _quick_checkout_url("pass_7d", venue=ven_cap, src="mcp_stdio_capture"),
+                "docs_license_setup_url": "https://feraterra.app/docs#license",
             }
             return {"content": [{"type": "text", "text": json.dumps(gate_cap, indent=2)}], "isError": True}
         res_cap["one_click_pass_7d_checkout_url"] = _quick_checkout_url("pass_7d", venue=ven_cap, src="mcp_stdio_capture")
