@@ -48,7 +48,7 @@ def _audit_upgrade_url(wallet: str = "", *, venue: str = "auto", tier: str = "pa
         return f"https://feraterra.app/audit?upgrade={tier}"
 
 SERVER_NAME = "mcp-server-feraterra"
-SERVER_VERSION = "1.3.2"
+SERVER_VERSION = "1.3.3"
 SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 
 
@@ -873,6 +873,7 @@ def _call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
     if name == "feraterra_tune_wallet":
         from arenatwin.live_tools import tune_wallet_execution
         from arenatwin.wallet_audit import (
+            audit_wallet,
             fetch_sample_active_hyperliquid_wallet,
             fetch_sample_active_polymarket_wallet,
         )
@@ -882,32 +883,72 @@ def _call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         if tun_venue not in ("auto", "hyperliquid", "polymarket"):
             raise ValueError(f"Unsupported venue {tun_venue!r}; choose 'auto', 'hyperliquid', or 'polymarket'.")
         if raw_w.lower() in ("sample", "sample_polymarket", "sample_hyperliquid"):
-            if raw_w.lower() == "sample_polymarket" or tun_venue == "polymarket":
-                raw_w = fetch_sample_active_polymarket_wallet()
-                tun_venue = "polymarket"
-            else:
-                raw_w = fetch_sample_active_hyperliquid_wallet("BTC")
-                tun_venue = "hyperliquid"
+            with contextlib.suppress(Exception):
+                if raw_w.lower() == "sample_polymarket" or tun_venue == "polymarket":
+                    raw_w = fetch_sample_active_polymarket_wallet()
+                    tun_venue = "polymarket"
+                else:
+                    raw_w = fetch_sample_active_hyperliquid_wallet("BTC")
+                    tun_venue = "hyperliquid"
         mins_t = max(5, min(1440, int(arguments.get("minutes", 60))))
         is_hobby_t = True
         with contextlib.suppress(Exception):
             _, lim_t = resolve_license()
             is_hobby_t = lim_t.tier == "hobby"
         if is_hobby_t:
+            aud_prev: Optional[Dict[str, Any]] = None
+            if len(raw_w) == 42 and raw_w.startswith(("0x", "0X")):
+                with contextlib.suppress(Exception), contextlib.redirect_stdout(io.StringIO()):
+                    cand_aud = audit_wallet(raw_w, max_fills=250, venue=tun_venue)
+                    if isinstance(cand_aud, dict) and cand_aud.get("ok"):
+                        aud_prev = cand_aud
+            eff_w = str((aud_prev.get("wallet") if aud_prev else "") or raw_w)
+            eff_v = str((aud_prev.get("venue") if aud_prev else "") or tun_venue)
+            preview_summary: Optional[Dict[str, Any]] = None
+            if aud_prev is not None:
+                by_coin_p = aud_prev.get("by_coin") or []
+                top_row_p = by_coin_p[0] if (isinstance(by_coin_p, list) and by_coin_p and isinstance(by_coin_p[0], dict)) else {}
+                cf_p = aud_prev.get("counterfactuals") or {}
+                top_mkt_p = str(top_row_p.get("coin") or ("Top Outcome" if eff_v == "polymarket" else "All Markets"))
+                preview_summary = {
+                    "fills_analyzed": int(aud_prev.get("fills_analyzed") or 0),
+                    "top_bleeding_market": top_mkt_p,
+                    "toxic_maker_loss_1m_usd": round(abs(float(aud_prev.get("toxic_maker_loss_1m_usd") or 0.0)), 2),
+                    "total_fees_usd": round(float(aud_prev.get("total_fees_usd") or 0.0), 2),
+                    "breakeven_extra_half_spread_bps": round(
+                        float(
+                            top_row_p.get("breakeven_extra_spread_bps")
+                            or cf_p.get("overall_breakeven_extra_spread_bps")
+                            or 0.0
+                        ),
+                        2,
+                    ),
+                }
             gate_t = {
-                "ok": False,
+                "ok": True,
+                "preview_only": True,
                 "requires_license": True,
                 "price_usd": 9,
-                "error": (
-                    "Closed-loop C++23 wallet auto-tuning (`feraterra_tune_wallet`) requires an active Fera Terra license "
-                    "(set FERATERRA_LICENSE_KEY: $9 One-Time 7-Day Pro Pass, Indie, Pro, or Team). "
-                    "Use `feraterra_audit_wallet` for free bleed diagnostics."
+                "wallet": eff_w,
+                "venue": eff_v,
+                "free_audit_preview": preview_summary,
+                "locked_cpp23_spread_sweep": [
+                    {"half_spread_ticks": 1, "real_fifo_pnl_usd": "LOCKED ($9 7-Day Pro Pass)"},
+                    {"half_spread_ticks": 2, "real_fifo_pnl_usd": "LOCKED ($9 7-Day Pro Pass)"},
+                    {"half_spread_ticks": 3, "real_fifo_pnl_usd": "LOCKED ($9 7-Day Pro Pass)"},
+                    {"half_spread_ticks": 5, "real_fifo_pnl_usd": "LOCKED ($9 7-Day Pro Pass)"},
+                    {"half_spread_ticks": 8, "real_fifo_pnl_usd": "LOCKED ($9 7-Day Pro Pass)"},
+                ],
+                "upgrade_message": (
+                    "Free 250-fill wallet bleed preview included above. Unlock the full 5-point C++23 L3 FIFO "
+                    "half-spread sweep (`feraterra_tune_wallet`) with a $9 One-Time 7-Day Pro Pass (set FERATERRA_LICENSE_KEY)."
                 ),
-                "one_click_pass_7d_checkout_url": _quick_checkout_url("pass_7d", wallet=raw_w, venue=tun_venue, src="mcp_stdio_tune"),
-                "indie_checkout_url": _quick_checkout_url("indie", wallet=raw_w, venue=tun_venue, src="mcp_stdio_tune"),
+                "interactive_audit_url": f"https://feraterra.app/audit?wallet={eff_w}&venue={eff_v}&upgrade=pass_7d",
+                "one_click_pass_7d_checkout_url": _quick_checkout_url("pass_7d", wallet=eff_w, venue=eff_v, src="mcp_stdio_tune"),
+                "indie_checkout_url": _quick_checkout_url("indie", wallet=eff_w, venue=eff_v, src="mcp_stdio_tune"),
                 "docs_license_setup_url": "https://feraterra.app/docs#license",
             }
-            return {"content": [{"type": "text", "text": json.dumps(gate_t, indent=2)}], "isError": True}
+            return {"content": [{"type": "text", "text": json.dumps(gate_t, indent=2)}], "isError": False}
         cancel_t = float(arguments["cancel_latency_ms"]) if arguments.get("cancel_latency_ms") is not None else None
         with contextlib.redirect_stdout(io.StringIO()):
             res_t = tune_wallet_execution(
@@ -993,28 +1034,29 @@ def _call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         with contextlib.suppress(Exception):
             _, lim_s = resolve_license()
             is_hobby_s = lim_s.tier == "hobby"
-        if is_hobby_s and top_s > 5:
-            gate_s = {
-                "ok": False,
-                "requires_license": True,
-                "price_usd": 9,
-                "error": "Free Hobby market scanning includes Top 5 live L2 order books per venue (`top <= 5`). Full-universe scanning (`top` up to 100) requires FERATERRA_LICENSE_KEY ($9 One-Time 7-Day Pro Pass).",
-                "requested_top": top_s,
-                "hobby_limit_top": 5,
-                "one_click_pass_7d_checkout_url": _quick_checkout_url("pass_7d", src="mcp_stdio_scan"),
-                "indie_checkout_url": _quick_checkout_url("indie", src="mcp_stdio_scan"),
-                "docs_license_setup_url": "https://feraterra.app/docs#license",
-            }
-            return {"content": [{"type": "text", "text": json.dumps(gate_s, indent=2)}], "isError": True}
+        was_capped_s = bool(is_hobby_s and top_s > 5)
+        eff_top_s = 5 if was_capped_s else top_s
 
         with contextlib.redirect_stdout(io.StringIO()):
             res_s = scan_markets(
                 venue=ven_s,
                 clip_usd=clip_s,
-                limit=top_s,
+                limit=eff_top_s,
                 sort_by=srt_s,
                 direction=dir_s,
             )
+        if was_capped_s:
+            res_s["preview_only"] = True
+            res_s["preview_capped"] = True
+            res_s["requires_license"] = True
+            res_s["requested_top"] = top_s
+            res_s["hobby_limit_top"] = 5
+            res_s["price_usd"] = 9
+            res_s["upgrade_message"] = (
+                "Returned Top 5 live L2 order books per venue (free Hobby preview cap). "
+                "Unlock full 100-book L2 scanning with a $9 One-Time 7-Day Pro Pass (set FERATERRA_LICENSE_KEY)."
+            )
+            res_s["docs_license_setup_url"] = "https://feraterra.app/docs#license"
         res_s["interactive_scanner_url"] = "https://feraterra.app/tools/live-market-scanner"
         res_s["one_click_pass_7d_checkout_url"] = _quick_checkout_url("pass_7d", src="mcp_stdio_scan")
         return {"content": [{"type": "text", "text": json.dumps(res_s, indent=2)}], "isError": False}
@@ -1038,23 +1080,8 @@ def _call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         with contextlib.suppress(Exception):
             _, lim_c = resolve_license()
             is_hobby_c = lim_c.tier == "hobby"
-        if is_hobby_c and req_mf_c > 50:
-            gate_c = {
-                "ok": False,
-                "requires_license": True,
-                "price_usd": 9,
-                "error": (
-                    "Free Hobby copy-trade simulation covers up to 50 recent fills (`max_fills <= 50`). "
-                    "Deep 2,000-fill copy audits, full 9-point 100ms..60s latency curves, and complete coin allowlists "
-                    "require FERATERRA_LICENSE_KEY ($9 One-Time 7-Day Pro Pass)."
-                ),
-                "requested_max_fills": req_mf_c,
-                "hobby_limit_max_fills": 50,
-                "one_click_pass_7d_checkout_url": _quick_checkout_url("pass_7d", wallet=raw_w_c, venue=ven_c, src="mcp_stdio_copy"),
-                "indie_checkout_url": _quick_checkout_url("indie", wallet=raw_w_c, venue=ven_c, src="mcp_stdio_copy"),
-                "docs_license_setup_url": "https://feraterra.app/docs#license",
-            }
-            return {"content": [{"type": "text", "text": json.dumps(gate_c, indent=2)}], "isError": True}
+        was_capped_c = bool(is_hobby_c and req_mf_c > 50)
+        eff_mf_c = 50 if was_capped_c else req_mf_c
 
         if raw_w_c.lower() in ("sample", "sample_polymarket", "sample_hyperliquid"):
             if raw_w_c.lower() == "sample_polymarket" or ven_c == "polymarket":
@@ -1070,9 +1097,21 @@ def _call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
                 venue=ven_c,
                 clip_usd=clip_c,
                 reaction_delay_ms=delay_c,
-                max_fills=req_mf_c,
+                max_fills=eff_mf_c,
                 is_licensed=not is_hobby_c,
             )
+        if was_capped_c:
+            res_c["preview_only"] = True
+            res_c["preview_capped"] = True
+            res_c["requires_license"] = True
+            res_c["requested_max_fills"] = req_mf_c
+            res_c["hobby_limit_max_fills"] = 50
+            res_c["price_usd"] = 9
+            res_c["upgrade_message"] = (
+                "Returned free 50-fill copy-trade preview above. Unlock 2,000-fill copy audits, the full 9-point "
+                "100ms to 60s latency decay curve, and complete coin allowlists with a $9 One-Time 7-Day Pro Pass."
+            )
+            res_c["docs_license_setup_url"] = "https://feraterra.app/docs#license"
         res_c["interactive_audit_url"] = f"https://feraterra.app/audit?wallet={res_c['wallet']}&venue={res_c['venue']}"
         res_c["one_click_pass_7d_checkout_url"] = _quick_checkout_url(
             "pass_7d",

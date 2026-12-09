@@ -248,7 +248,13 @@ class TestFeraTerraMcpStdio(unittest.TestCase):
             "https://feraterra.app/buy/pass_7d?src=mcp_stdio_arb",
         )
 
-        with mock.patch.dict(os.environ, hobby_env, clear=True):
+        with (
+            mock.patch.dict(os.environ, hobby_env, clear=True),
+            mock.patch(
+                "arenatwin.market_scanner.scan_markets",
+                return_value={"ok": True, "venue": "hyperliquid", "opportunities": [{"symbol": "BTC"}]},
+            ),
+        ):
             scan_gate = handle_rpc_request(
                 {
                     "jsonrpc": "2.0",
@@ -264,8 +270,10 @@ class TestFeraTerraMcpStdio(unittest.TestCase):
                 }
             )
         assert scan_gate is not None
-        self.assertTrue(scan_gate["result"]["isError"], scan_gate)
+        self.assertFalse(scan_gate["result"]["isError"], scan_gate)
         sg_j = json.loads(scan_gate["result"]["content"][0]["text"])
+        self.assertTrue(sg_j["preview_only"])
+        self.assertTrue(sg_j["requires_license"])
         self.assertEqual(sg_j["hobby_limit_top"], 5)
         self.assertEqual(sg_j["price_usd"], 9)
         self.assertEqual(
@@ -274,7 +282,21 @@ class TestFeraTerraMcpStdio(unittest.TestCase):
         )
 
         sample_w = "0x" + "1" * 40
-        with mock.patch.dict(os.environ, hobby_env, clear=True):
+        with (
+            mock.patch.dict(os.environ, hobby_env, clear=True),
+            mock.patch(
+                "arenatwin.wallet_audit.audit_wallet",
+                return_value={
+                    "ok": True,
+                    "wallet": sample_w,
+                    "venue": "hyperliquid",
+                    "fills_analyzed": 120,
+                    "toxic_maker_loss_1m_usd": -240.5,
+                    "total_fees_usd": 45.0,
+                    "by_coin": [{"coin": "ETH", "breakeven_extra_spread_bps": 4.2}],
+                },
+            ),
+        ):
             tune_gate = handle_rpc_request(
                 {
                     "jsonrpc": "2.0",
@@ -290,9 +312,12 @@ class TestFeraTerraMcpStdio(unittest.TestCase):
                 }
             )
         assert tune_gate is not None
-        self.assertTrue(tune_gate["result"]["isError"], tune_gate)
+        self.assertFalse(tune_gate["result"]["isError"], tune_gate)
         tg_j = json.loads(tune_gate["result"]["content"][0]["text"])
+        self.assertTrue(tg_j["preview_only"])
+        self.assertTrue(tg_j["requires_license"])
         self.assertEqual(tg_j["price_usd"], 9)
+        self.assertEqual(tg_j["free_audit_preview"]["top_bleeding_market"], "ETH")
         self.assertIn(f"wallet={sample_w}", tg_j["one_click_pass_7d_checkout_url"])
 
 

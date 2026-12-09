@@ -83,7 +83,7 @@ jobs:
           if gh release view "v${SERVER_VERSION}" >/dev/null 2>&1; then
             gh release upload "v${SERVER_VERSION}" mcp-server-feraterra.mcpb --clobber
           else
-            gh release create "v${SERVER_VERSION}" mcp-server-feraterra.mcpb --title "v${SERVER_VERSION} — Fera Terra MCP Server" --notes "Official MCP stdio & NPX server and MCPB bundle for Fera Terra C++23 L3 FIFO Polymarket and Hyperliquid order-book backtesting."
+            gh release create "v${SERVER_VERSION}" mcp-server-feraterra.mcpb --title "v${SERVER_VERSION}: Fera Terra MCP Server" --notes "Official MCP stdio & NPX server and MCPB bundle for Fera Terra C++23 L3 FIFO Polymarket and Hyperliquid order-book backtesting."
           fi
 
       - name: Assemble validated server.json (waits for npm & PyPI propagation)

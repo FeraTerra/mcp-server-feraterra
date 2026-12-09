@@ -72,13 +72,18 @@ async function handleRawRpcMessage(rawJsonStr, useContentLength) {
   }
   const expectsResp = messageExpectsResponse(parsed);
   try {
+    const reqHeaders = {
+      "Content-Type": "application/json",
+      "Accept": "application/json",
+      "User-Agent": `mcp-server-feraterra-npm/${pkg.version || "1.3.3"}`,
+    };
+    const licKey = (process.env.FERATERRA_LICENSE_KEY || "").trim();
+    if (licKey) {
+      reqHeaders["Authorization"] = `Bearer ${licKey}`;
+    }
     const resp = await fetch(REMOTE_MCP_URL, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Accept": "application/json",
-        "User-Agent": `mcp-server-feraterra-npm/${pkg.version || "1.0.9"}`,
-      },
+      headers: reqHeaders,
       body: rawJsonStr,
     });
     if (resp.status === 202 || !expectsResp) {
