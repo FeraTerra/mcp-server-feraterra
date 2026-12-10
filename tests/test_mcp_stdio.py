@@ -76,6 +76,7 @@ class TestFeraTerraMcpStdio(unittest.TestCase):
                     "feraterra_scan_markets",
                     "feraterra_simulate_copy_trade",
                     "feraterra_capture_ws_tape",
+                    "feraterra_discover_whales",
                 ],
             )
 

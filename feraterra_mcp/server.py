@@ -48,7 +48,7 @@ def _audit_upgrade_url(wallet: str = "", *, venue: str = "auto", tier: str = "pa
         return f"https://feraterra.app/audit?upgrade={tier}"
 
 SERVER_NAME = "mcp-server-feraterra"
-SERVER_VERSION = "1.3.3"
+SERVER_VERSION = "1.3.4"
 SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 
 
@@ -654,6 +654,34 @@ TOOLS: List[Dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "feraterra_discover_whales",
+        "description": (
+            "Discover real live active Hyperliquid and Polymarket 0x whale addresses from public venue tapes and "
+            "leaderboards (with Hyperliquid account equity, active perp positions, and Polymarket leaderboard PnL) "
+            "so you can immediately audit their execution (`feraterra_audit_wallet`) or simulate copy-trading bleed "
+            "(`feraterra_simulate_copy_trade`)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "venue": {
+                    "type": "string",
+                    "enum": ["all", "hyperliquid", "polymarket"],
+                    "default": "all",
+                    "description": "Target venue ('all', 'hyperliquid', or 'polymarket').",
+                },
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10,
+                    "default": 4,
+                    "description": "Number of active 0x whales to return per venue (1..10).",
+                },
+            },
+            "additionalProperties": False,
+        },
+    },
 ]
 
 
@@ -1158,6 +1186,21 @@ def _call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         res_cap["one_click_pass_7d_checkout_url"] = _quick_checkout_url("pass_7d", venue=ven_cap, src="mcp_stdio_capture")
         return {"content": [{"type": "text", "text": json.dumps(res_cap, indent=2)}], "isError": False}
 
+    if name == "feraterra_discover_whales":
+        from arenatwin.wallet_audit import discover_active_whales
+
+        ven_dw = str(arguments.get("venue") or "all").strip().lower() or "all"
+        if ven_dw not in ("all", "hyperliquid", "polymarket"):
+            raise ValueError("venue must be 'all', 'hyperliquid', or 'polymarket'.")
+        lim_dw = max(1, min(10, int(arguments.get("limit", 4))))
+        with contextlib.redirect_stdout(io.StringIO()):
+            res_dw = discover_active_whales(venue=ven_dw, limit=lim_dw)
+        res_dw["next_step_hint"] = (
+            "Pass any `wallet` from `whales` into `feraterra_simulate_copy_trade` or `feraterra_audit_wallet` "
+            "to measure follower latency/L2 bleed and maker pick-offs, or `feraterra_tune_wallet` to auto-tune spreads."
+        )
+        return {"content": [{"type": "text", "text": json.dumps(res_dw, indent=2)}], "isError": False}
+
     raise _UnknownToolError(f"Unknown tool: {name}")
 
 
@@ -1181,10 +1224,12 @@ def handle_rpc_request(msg: Dict[str, Any]) -> Optional[Dict[str, Any]]:
                 "capabilities": {"tools": {"listChanged": False}},
                 "serverInfo": {"name": SERVER_NAME, "version": SERVER_VERSION},
                 "instructions": (
-                    "Use feraterra_scan_markets to scan live Hyperliquid perps & Polymarket binary/negRisk books for "
-                    "L2 book-walk funding carry and complement arb edge; feraterra_audit_wallet and feraterra_tune_wallet "
-                    "to audit and auto-tune any public 0x wallet; feraterra_simulate_arbitrage for two-book C++23 legging "
-                    "simulation; and feraterra_simulate_strategy for single-book L3 FIFO vs. Naive backtest benchmarks."
+                    "Use feraterra_discover_whales to pull live active Hyperliquid & Polymarket 0x whales; "
+                    "feraterra_scan_markets to scan live Hyperliquid perps & Polymarket binary/negRisk books for "
+                    "L2 book-walk funding carry and complement arb edge; feraterra_audit_wallet, feraterra_simulate_copy_trade, "
+                    "and feraterra_tune_wallet to audit, copy-test, and auto-tune any public 0x wallet; "
+                    "feraterra_simulate_arbitrage for two-book C++23 legging simulation; and feraterra_simulate_strategy "
+                    "for single-book L3 FIFO vs. Naive backtest benchmarks."
                 ),
             },
         }
