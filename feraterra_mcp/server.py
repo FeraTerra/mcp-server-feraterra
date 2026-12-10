@@ -48,7 +48,7 @@ def _audit_upgrade_url(wallet: str = "", *, venue: str = "auto", tier: str = "pa
         return f"https://feraterra.app/audit?upgrade={tier}"
 
 SERVER_NAME = "mcp-server-feraterra"
-SERVER_VERSION = "1.3.5"
+SERVER_VERSION = "1.3.6"
 SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 
 
@@ -682,6 +682,18 @@ TOOLS: List[Dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "feraterra_unlock_info",
+        "description": (
+            "Check local Fera Terra license status (`~/.feraterra/license.key` or `FERATERRA_LICENSE_KEY`) and return "
+            "instant terminal (`feraterra unlock`), 1-click Stripe (`$9` 7-Day Pro Pass), and x402 USDC unlock instructions."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": False,
+        },
+    },
 ]
 
 
@@ -1200,6 +1212,32 @@ def _call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
             "to measure follower latency/L2 bleed and maker pick-offs, or `feraterra_tune_wallet` to auto-tune spreads."
         )
         return {"content": [{"type": "text", "text": json.dumps(res_dw, indent=2)}], "isError": False}
+
+    if name == "feraterra_unlock_info":
+        lic_tier = "hobby"
+        lic_id = None
+        lic_file_str = "~/.feraterra/license.key"
+        with contextlib.suppress(Exception):
+            from arenatwin.license import default_license_file_path
+
+            lic_file_str = str(default_license_file_path())
+            claims_i, lim_i = resolve_license()
+            lic_tier = lim_i.tier
+            lic_id = claims_i.license_id if claims_i is not None else None
+        payload_u = {
+            "ok": True,
+            "version": SERVER_VERSION,
+            "current_tier": lic_tier,
+            "licensed": lic_tier != "hobby",
+            "license_id": lic_id,
+            "license_file": lic_file_str,
+            "cli_one_command_unlock": "pip install -U feraterra && feraterra unlock",
+            "one_click_pass_7d_checkout_url": _quick_checkout_url("pass_7d", src="mcp_stdio_unlock"),
+            "indie_checkout_url": _quick_checkout_url("indie", src="mcp_stdio_unlock"),
+            "pro_checkout_url": _quick_checkout_url("pro", src="mcp_stdio_unlock"),
+            "x402_info_url": "https://feraterra.app/api/billing/x402-info",
+        }
+        return {"content": [{"type": "text", "text": json.dumps(payload_u, indent=2)}], "isError": False}
 
     raise _UnknownToolError(f"Unknown tool: {name}")
 

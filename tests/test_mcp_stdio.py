@@ -77,8 +77,21 @@ class TestFeraTerraMcpStdio(unittest.TestCase):
                     "feraterra_simulate_copy_trade",
                     "feraterra_capture_ws_tape",
                     "feraterra_discover_whales",
+                    "feraterra_unlock_info",
                 ],
             )
+
+            unlock_resp = rpc(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 31,
+                    "method": "tools/call",
+                    "params": {"name": "feraterra_unlock_info", "arguments": {}},
+                }
+            )
+            self.assertFalse(unlock_resp["result"]["isError"], unlock_resp)
+            unlock_j = json.loads(unlock_resp["result"]["content"][0]["text"])
+            self.assertEqual(unlock_j["cli_one_command_unlock"], "pip install -U feraterra && feraterra unlock")
 
             packs_resp = rpc(
                 {
