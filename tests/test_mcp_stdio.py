@@ -77,6 +77,7 @@ class TestFeraTerraMcpStdio(unittest.TestCase):
                     "feraterra_simulate_copy_trade",
                     "feraterra_capture_ws_tape",
                     "feraterra_discover_whales",
+                    "feraterra_rank_copyable_whales",
                     "feraterra_unlock_info",
                 ],
             )
@@ -335,6 +336,36 @@ class TestFeraTerraMcpStdio(unittest.TestCase):
         self.assertEqual(tg_j["free_audit_preview"]["top_bleeding_market"], "ETH")
         self.assertIn(f"wallet={sample_w}", tg_j["one_click_pass_1d_checkout_url"])
         self.assertIn(f"wallet={sample_w}", tg_j["one_click_pass_7d_checkout_url"])
+
+        with (
+            mock.patch.dict(os.environ, hobby_env, clear=True),
+            mock.patch(
+                "arenatwin.whale_leaderboard.rank_copyable_whales",
+                return_value={
+                    "ok": True,
+                    "venue": "all",
+                    "top_ranks_locked": 3,
+                    "whales_ranked": 4,
+                    "leaderboard": [{"rank": 1, "is_locked_row": True, "wallet": "0x1111...LOCKED"}],
+                },
+            ),
+        ):
+            rk_gate = handle_rpc_request(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 12,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "feraterra_rank_copyable_whales",
+                        "arguments": {"venue": "all", "limit": 4},
+                    },
+                }
+            )
+        assert rk_gate is not None
+        self.assertFalse(rk_gate["result"]["isError"], rk_gate)
+        rk_j = json.loads(rk_gate["result"]["content"][0]["text"])
+        self.assertEqual(rk_j["top_ranks_locked"], 3)
+        self.assertIn("pass_1d", rk_j["one_click_pass_1d_checkout_url"])
 
     def test_node_npx_bridge_mcp_session_and_auto_license_save(self) -> None:
         from http.server import BaseHTTPRequestHandler, HTTPServer

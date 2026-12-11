@@ -48,7 +48,7 @@ def _audit_upgrade_url(wallet: str = "", *, venue: str = "auto", tier: str = "pa
         return f"https://feraterra.app/audit?upgrade={tier}"
 
 SERVER_NAME = "mcp-server-feraterra"
-SERVER_VERSION = "1.4.1"
+SERVER_VERSION = "1.5.1"
 SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 
 
@@ -326,7 +326,7 @@ TOOLS: List[Dict[str, Any]] = [
             "properties": {
                 "wallet": {
                     "type": "string",
-                    "description": "42-character 0x Hyperliquid or Polymarket wallet address (or 'sample' to audit a live trader from public tape).",
+                    "description": "42-character 0x Hyperliquid/Polymarket wallet, Polymarket @username or profile URL (e.g. '@Theo4'), or 'sample'.",
                 },
                 "venue": {
                     "type": "string",
@@ -427,7 +427,7 @@ TOOLS: List[Dict[str, Any]] = [
             "properties": {
                 "wallet": {
                     "type": "string",
-                    "description": "42-character 0x Hyperliquid or Polymarket wallet address (or 'sample' / 'sample_polymarket').",
+                    "description": "42-character 0x Hyperliquid/Polymarket wallet, Polymarket @username or profile URL (e.g. '@Theo4'), or 'sample'.",
                 },
                 "venue": {
                     "type": "string",
@@ -582,7 +582,7 @@ TOOLS: List[Dict[str, Any]] = [
             "properties": {
                 "wallet": {
                     "type": "string",
-                    "description": "42-character 0x Hyperliquid or Polymarket wallet address (or 'sample' / 'sample_polymarket').",
+                    "description": "42-character 0x Hyperliquid/Polymarket wallet, Polymarket @username or profile URL (e.g. '@Theo4'), or 'sample'.",
                 },
                 "venue": {
                     "type": "string",
@@ -677,6 +677,48 @@ TOOLS: List[Dict[str, Any]] = [
                     "maximum": 10,
                     "default": 4,
                     "description": "Number of active 0x whales to return per venue (1..10).",
+                },
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "feraterra_rank_copyable_whales",
+        "description": (
+            "Rank live active Hyperliquid and Polymarket whales by empirical Net Follower Copy PnL under real L2 book "
+            "depth, maker-to-taker fee flip, and follower reaction lag, separating true copyable swing whales from "
+            "maker-rebate traps. Ranks #4+ unmask for free; Top 3 highest-alpha 0x whales unmask with a $2 24-Hour Pass, "
+            "$9 7-Day Pass, or active license."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "venue": {
+                    "type": "string",
+                    "enum": ["all", "hyperliquid", "polymarket"],
+                    "default": "all",
+                    "description": "Target venue ('all', 'hyperliquid', or 'polymarket').",
+                },
+                "clip_usd": {
+                    "type": "number",
+                    "minimum": 25.0,
+                    "maximum": 100000.0,
+                    "default": 1000.0,
+                    "description": "Follower average trade clip size in USD.",
+                },
+                "reaction_delay_ms": {
+                    "type": "number",
+                    "minimum": 50.0,
+                    "maximum": 120000.0,
+                    "default": 2000.0,
+                    "description": "Follower trade detection + execution lag in milliseconds.",
+                },
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 16,
+                    "default": 10,
+                    "description": "Total ranked whales to return (1..16).",
                 },
             },
             "additionalProperties": False,
@@ -942,7 +984,7 @@ def _call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
             is_hobby_t = lim_t.tier == "hobby"
         if is_hobby_t:
             aud_prev: Optional[Dict[str, Any]] = None
-            if len(raw_w) == 42 and raw_w.startswith(("0x", "0X")):
+            if raw_w:
                 with contextlib.suppress(Exception), contextlib.redirect_stdout(io.StringIO()):
                     cand_aud = audit_wallet(raw_w, max_fills=250, venue=tun_venue)
                     if isinstance(cand_aud, dict) and cand_aud.get("ok"):
@@ -1234,6 +1276,39 @@ def _call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
             "to measure follower latency/L2 bleed and maker pick-offs, or `feraterra_tune_wallet` to auto-tune spreads."
         )
         return {"content": [{"type": "text", "text": json.dumps(res_dw, indent=2)}], "isError": False}
+
+    if name == "feraterra_rank_copyable_whales":
+        from arenatwin.whale_leaderboard import rank_copyable_whales
+
+        ven_rk = str(arguments.get("venue") or "all").strip().lower() or "all"
+        if ven_rk not in ("all", "hyperliquid", "polymarket"):
+            raise ValueError("venue must be 'all', 'hyperliquid', or 'polymarket'.")
+        clip_rk = max(25.0, min(100_000.0, float(arguments.get("clip_usd", 1000.0))))
+        delay_rk = max(50.0, min(120_000.0, float(arguments.get("reaction_delay_ms", 2000.0))))
+        lim_rk = max(1, min(16, int(arguments.get("limit", 10))))
+
+        is_hobby_rk = True
+        with contextlib.suppress(Exception):
+            _, lim_r = resolve_license()
+            is_hobby_rk = lim_r.tier == "hobby"
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            res_rk = rank_copyable_whales(
+                venue=ven_rk,
+                clip_usd=clip_rk,
+                reaction_delay_ms=delay_rk,
+                limit=lim_rk,
+                is_licensed=not is_hobby_rk,
+            )
+        if is_hobby_rk and int(res_rk.get("top_ranks_locked") or 0) > 0:
+            res_rk["one_click_pass_1d_checkout_url"] = _quick_checkout_url("pass_1d", src="mcp_stdio_whales")
+            res_rk["one_click_pass_7d_checkout_url"] = _quick_checkout_url("pass_7d", src="mcp_stdio_whales")
+            res_rk["usdc_qr_pass_1d_svg_url"] = "https://feraterra.app/api/billing/qr.svg?chain=base&sku=pass_1d"
+            res_rk["upgrade_message"] = (
+                "Ranks #4 and below are unmasked above. Unmask Ranks #1..#3 highest-alpha 0x whales and allowlisted "
+                "markets with a $2 24-Hour Pro Pass or $9 7-Day Pro Pass (`feraterra unlock --tier pass_1d`)."
+            )
+        return {"content": [{"type": "text", "text": json.dumps(res_rk, indent=2)}], "isError": False}
 
     if name == "feraterra_unlock_info":
         lic_tier = "hobby"

@@ -97,7 +97,7 @@ def main() -> None:
 
     if ns.tag:
         run_git(["add", "-A"])
-        run_git(["commit", "-m", f"Release v{ns.version}: zero-restart MCP session unlock and $2 24h Pass across npm, PyPI, GHCR & MCP Registry"])
+        run_git(["commit", "-m", f"Release v{ns.version}: Copy-Alpha Whale Leaderboard, Polymarket handle resolver, and runnable bot synthesis"])
         run_git(["tag", f"v{ns.version}"])
         print(f"Created commit and git tag v{ns.version}.")
     if ns.push:

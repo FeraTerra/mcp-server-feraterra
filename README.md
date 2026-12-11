@@ -27,15 +27,16 @@ Instead of letting coding agents validate trading bots with naive mid-price fill
 | `feraterra_simulate_strategy` | Run a deterministic C++23 L3 FIFO vs. Naive Paper simulation with configurable `scenario`, `steps`, `order_latency_ms`, `cancel_latency_ms`, `half_spread_ticks`, and `quote_size_lots`. Works free on the `$0` Hobby tier. |
 | `feraterra_replay_trace` | Replay any local `.trace.jsonl` order-book & trade-sweep tape against a custom Python `ArenaTwinBot` file (`bot_path`). |
 | `feraterra_import_trace` | Convert historical Tardis.dev `book_snapshot_25`/`trades` CSVs (`.csv.gz`) or Hyperliquid S3 `l2Book` JSONL archives into `.trace.jsonl`. |
-| `feraterra_audit_wallet` | Audit any public Hyperliquid or Polymarket `0x` wallet address (zero keys) across real recent fills and 1-minute post-fill prices to quantify fee drag and 60-second stale-quote pick-off losses. |
+| `feraterra_audit_wallet` | Audit any public Hyperliquid or Polymarket `0x` wallet address or Polymarket `@username` (zero keys) across real recent fills and 1-minute post-fill prices to quantify fee drag and 60-second stale-quote pick-off losses. |
 | `feraterra_optimize_spread` | Sweep passive maker half-spreads inside the C++23 L3 FIFO matching engine at a given cancel latency and rank which spread maximizes real net PnL. |
 | `feraterra_fetch_market_tape` | Fetch real recent 1-minute Hyperliquid perp candles or Polymarket binary CLOB price history + live L2 depth profile into a deterministic `.trace.jsonl` file (zero Tardis CSVs required). |
-| `feraterra_tune_wallet` | Closed-loop C++23 wallet auto-tuner: audits any `0x` wallet, pulls live market tape on its #1 bleeding market, sweeps half-spreads in C++23 FIFO simulation, and outputs a calibrated `feraterra guard` circuit breaker. |
+| `feraterra_tune_wallet` | Closed-loop C++23 wallet auto-tuner: audits any `0x` wallet or `@username`, sweeps half-spreads in C++23 FIFO simulation on its #1 bleeding market, and synthesizes a runnable calibrated Python maker & `feraterra guard` script (`runnable_bot_bundle`). |
 | `feraterra_simulate_arbitrage` | Synchronized two-book C++23 L3 FIFO simulator for Polymarket `YES+NO` complement arbitrage and Hyperliquid `SPOT+PERP` basis carry (legging failures, broken-leg flatten slippage, and perp funding). |
 | `feraterra_scan_markets` | Live Hyperliquid perpetual (`l2Book` depth-walk) and Polymarket binary / exhaustive `negRisk` slate (`POST /books` equal-share bundle walk) opportunity & execution-drag scanner. |
-| `feraterra_simulate_copy_trade` | Empirical `0x` whale copy-trade feasibility simulator measuring maker-to-taker fee flips, L2 book-walk slippage, and reaction-delay decay (`100ms..60s`). |
+| `feraterra_simulate_copy_trade` | Empirical `0x` whale & `@username` copy-trade feasibility simulator measuring maker-to-taker fee flips, L2 book-walk slippage, reaction-delay decay (`100ms..60s`), and runnable Python L2 copy-filter synthesis (`runnable_bot_bundle`). |
 | `feraterra_capture_ws_tape` | Sub-second live WebSocket L2 order-book + trade-print tape recorder writing deterministic `.trace.jsonl` files for C++23 replay and spread optimization. |
 | `feraterra_discover_whales` | Discover real live active Hyperliquid and Polymarket `0x` whales from public venue tapes and leaderboards with account equity and active positions. |
+| `feraterra_rank_copyable_whales` | Live Copy-Alpha Whale Leaderboard ranking active Hyperliquid & Polymarket whales by empirical net follower copy PnL (separating copyable swing whales from maker-rebate traps; Ranks `#4+` free, Top 3 unlocked via `$2` 24-Hour Pass). |
 | `feraterra_unlock_info` | Check active license status (`~/.feraterra/license.key`) and return zero-restart `$2` 24-Hour Pro Pass, `$9` 7-Day Pro Pass, `feraterra unlock` CLI, EIP-681 USDC QR SVG, and `$0.25` `x402` USDC options. |
 
 ---
