@@ -35,6 +35,8 @@ Instead of letting coding agents validate trading bots with naive mid-price fill
 | `feraterra_scan_markets` | Live Hyperliquid perpetual (`l2Book` depth-walk) and Polymarket binary / exhaustive `negRisk` slate (`POST /books` equal-share bundle walk) opportunity & execution-drag scanner. |
 | `feraterra_simulate_copy_trade` | Empirical `0x` whale copy-trade feasibility simulator measuring maker-to-taker fee flips, L2 book-walk slippage, and reaction-delay decay (`100ms..60s`). |
 | `feraterra_capture_ws_tape` | Sub-second live WebSocket L2 order-book + trade-print tape recorder writing deterministic `.trace.jsonl` files for C++23 replay and spread optimization. |
+| `feraterra_discover_whales` | Discover real live active Hyperliquid and Polymarket `0x` whales from public venue tapes and leaderboards with account equity and active positions. |
+| `feraterra_unlock_info` | Check active license status (`~/.feraterra/license.key`) and return zero-restart `$2` 24-Hour Pro Pass, `$9` 7-Day Pro Pass, `feraterra unlock` CLI, EIP-681 USDC QR SVG, and `$0.25` `x402` USDC options. |
 
 ---
 

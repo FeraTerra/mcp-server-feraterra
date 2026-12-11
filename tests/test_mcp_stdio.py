@@ -331,8 +331,97 @@ class TestFeraTerraMcpStdio(unittest.TestCase):
         self.assertTrue(tg_j["preview_only"])
         self.assertTrue(tg_j["requires_license"])
         self.assertEqual(tg_j["price_usd"], 9)
+        self.assertEqual(tg_j["pass_1d_price_usd"], 2)
         self.assertEqual(tg_j["free_audit_preview"]["top_bleeding_market"], "ETH")
+        self.assertIn(f"wallet={sample_w}", tg_j["one_click_pass_1d_checkout_url"])
         self.assertIn(f"wallet={sample_w}", tg_j["one_click_pass_7d_checkout_url"])
+
+    def test_node_npx_bridge_mcp_session_and_auto_license_save(self) -> None:
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        import shutil
+        import tempfile
+        import threading
+
+        if shutil.which("node") is None:
+            self.skipTest("node runtime not installed")
+
+        seen_requests: list[dict[str, str]] = []
+        minted_tok = "ft_live_eyJ0aWVyIjoicHJvIn0.test_sig"
+
+        class _StubMcpHandler(BaseHTTPRequestHandler):
+            def do_POST(self) -> None:  # noqa: N802
+                length = int(self.headers.get("Content-Length", "0"))
+                raw = self.rfile.read(length).decode("utf-8")
+                msg = json.loads(raw)
+                seen_requests.append(
+                    {
+                        "sid": self.headers.get("Mcp-Session-Id", ""),
+                        "auth": self.headers.get("Authorization", ""),
+                        "method": msg.get("method", ""),
+                    }
+                )
+                resp_bytes = json.dumps({"jsonrpc": "2.0", "id": msg.get("id"), "result": {"ok": True}}).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Mcp-Session-Id", "ftmcp_server_assigned_session_01")
+                if len(seen_requests) == 2:
+                    self.send_header("X-FeraTerra-Issued-License", minted_tok)
+                self.send_header("Content-Length", str(len(resp_bytes)))
+                self.end_headers()
+                self.wfile.write(resp_bytes)
+
+            def log_message(self, *_args: object) -> None:
+                return
+
+        httpd = HTTPServer(("127.0.0.1", 0), _StubMcpHandler)
+        th = threading.Thread(target=httpd.serve_forever, daemon=True)
+        th.start()
+        try:
+            with tempfile.TemporaryDirectory() as tmpdir:
+                lic_file = pathlib.Path(tmpdir) / "license.key"
+                env = dict(os.environ)
+                env.pop("FERATERRA_LICENSE_KEY", None)
+                env["FERATERRA_MCP_FORCE_REMOTE"] = "1"
+                env["FERATERRA_MCP_URL"] = f"http://127.0.0.1:{httpd.server_port}/mcp"
+                env["FERATERRA_LICENSE_FILE"] = str(lic_file)
+
+                proc = subprocess.Popen(
+                    ["node", str(REPO_ROOT / "bin" / "mcp-server-feraterra.js")],
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    encoding="utf-8",
+                    env=env,
+                )
+                assert proc.stdin is not None and proc.stdout is not None
+                try:
+                    for idx in (1, 2, 3):
+                        proc.stdin.write(json.dumps({"jsonrpc": "2.0", "id": idx, "method": "ping"}) + "\n")
+                        proc.stdin.flush()
+                        line = proc.stdout.readline()
+                        self.assertTrue(line)
+                        self.assertEqual(json.loads(line)["id"], idx)
+                finally:
+                    proc.stdin.close()
+                    proc.stdout.close()
+                    if proc.stderr is not None:
+                        proc.stderr.close()
+                    proc.wait(timeout=10)
+
+                self.assertEqual(len(seen_requests), 3)
+                self.assertTrue(seen_requests[0]["sid"].startswith("ftmcp_"))
+                self.assertEqual(seen_requests[0]["auth"], "")
+                # Request 2 echoes server-assigned Mcp-Session-Id and receives X-FeraTerra-Issued-License
+                self.assertEqual(seen_requests[1]["sid"], "ftmcp_server_assigned_session_01")
+                self.assertEqual(seen_requests[1]["auth"], "")
+                # Request 3 automatically sends Bearer ft_live_... AND license.key was persisted to disk!
+                self.assertEqual(seen_requests[2]["sid"], "ftmcp_server_assigned_session_01")
+                self.assertEqual(seen_requests[2]["auth"], f"Bearer {minted_tok}")
+                self.assertEqual(lic_file.read_text(encoding="utf-8").strip(), minted_tok)
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
 
 
 if __name__ == "__main__":

@@ -13,9 +13,71 @@
  */
 
 const { spawnSync, spawn } = require("node:child_process");
+const crypto = require("node:crypto");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 const pkg = require("../package.json");
 
 const REMOTE_MCP_URL = process.env.FERATERRA_MCP_URL || "https://mcp.feraterra.app/mcp";
+let activeMcpSessionId = `ftmcp_${crypto.randomBytes(16).toString("hex")}`;
+let cachedIssuedLicense = "";
+
+function getLicenseFilePath() {
+  const explicitPath = (process.env.FERATERRA_LICENSE_FILE || "").trim();
+  if (explicitPath) {
+    return explicitPath;
+  }
+  return path.join(os.homedir(), ".feraterra", "license.key");
+}
+
+function resolveLocalLicenseKey() {
+  const envKey = (process.env.FERATERRA_LICENSE_KEY || "").trim();
+  if (envKey) {
+    return envKey;
+  }
+  if (cachedIssuedLicense) {
+    return cachedIssuedLicense;
+  }
+  const ignoreFlag = (process.env.FERATERRA_IGNORE_LICENSE_FILE || "").trim().toLowerCase();
+  if (ignoreFlag === "1" || ignoreFlag === "true" || ignoreFlag === "yes" || ignoreFlag === "on") {
+    return "";
+  }
+  try {
+    const filePath = getLicenseFilePath();
+    if (fs.existsSync(filePath)) {
+      const raw = fs.readFileSync(filePath, "utf8").trim();
+      if (raw) {
+        return raw;
+      }
+    }
+  } catch {
+    // Ignore filesystem errors in read-only sandboxes
+  }
+  return "";
+}
+
+function persistIssuedLicenseKey(rawToken) {
+  const cleanTok = String(rawToken || "").trim();
+  if (!cleanTok || !cleanTok.startsWith("ft_live_")) {
+    return;
+  }
+  cachedIssuedLicense = cleanTok;
+  const ignoreFlag = (process.env.FERATERRA_IGNORE_LICENSE_FILE || "").trim().toLowerCase();
+  if (ignoreFlag === "1" || ignoreFlag === "true" || ignoreFlag === "yes" || ignoreFlag === "on") {
+    return;
+  }
+  try {
+    const dest = getLicenseFilePath();
+    const dir = path.dirname(dest);
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const tmp = path.join(dir, `.license.key.tmp.${crypto.randomBytes(4).toString("hex")}`);
+    fs.writeFileSync(tmp, `${cleanTok}\n`, { encoding: "utf8", mode: 0o600 });
+    fs.renameSync(tmp, dest);
+  } catch {
+    // Ignore write failures in read-only containers; in-memory cachedIssuedLicense remains active
+  }
+}
 
 function detectLocalPythonServer() {
   if (process.env.FERATERRA_MCP_FORCE_REMOTE === "1") {
@@ -75,9 +137,10 @@ async function handleRawRpcMessage(rawJsonStr, useContentLength) {
     const reqHeaders = {
       "Content-Type": "application/json",
       "Accept": "application/json",
-      "User-Agent": `mcp-server-feraterra-npm/${pkg.version || "1.3.3"}`,
+      "Mcp-Session-Id": activeMcpSessionId,
+      "User-Agent": `mcp-server-feraterra-npm/${pkg.version || "1.4.1"}`,
     };
-    const licKey = (process.env.FERATERRA_LICENSE_KEY || "").trim();
+    const licKey = resolveLocalLicenseKey();
     if (licKey) {
       reqHeaders["Authorization"] = `Bearer ${licKey}`;
     }
@@ -86,6 +149,14 @@ async function handleRawRpcMessage(rawJsonStr, useContentLength) {
       headers: reqHeaders,
       body: rawJsonStr,
     });
+    const remoteSid = (resp.headers.get("mcp-session-id") || "").trim();
+    if (remoteSid && /^[A-Za-z0-9_.:-]{8,128}$/.test(remoteSid)) {
+      activeMcpSessionId = remoteSid;
+    }
+    const issuedLic = (resp.headers.get("x-feraterra-issued-license") || "").trim();
+    if (issuedLic) {
+      persistIssuedLicenseKey(issuedLic);
+    }
     if (resp.status === 202 || !expectsResp) {
       return;
     }

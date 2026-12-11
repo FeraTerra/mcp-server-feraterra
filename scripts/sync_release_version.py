@@ -70,7 +70,19 @@ def update_files(ver: str) -> None:
 
 
 def run_git(args: list[str]) -> None:
-    subprocess.run(["git", "-C", str(ROOT)] + args, check=True)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(ROOT),
+            "-c",
+            "user.name=FeraTerra",
+            "-c",
+            "user.email=361408431+FeraTerra@users.noreply.github.com",
+        ]
+        + args,
+        check=True,
+    )
 
 
 def main() -> None:
@@ -85,8 +97,8 @@ def main() -> None:
 
     if ns.tag:
         run_git(["add", "-A"])
-        run_git(["commit", "-m", f"Release v{ns.version}: unified OIDC publish across npm, PyPI, GHCR & MCP Registry"])
-        run_git(["tag", "-f", f"v{ns.version}"])
+        run_git(["commit", "-m", f"Release v{ns.version}: zero-restart MCP session unlock and $2 24h Pass across npm, PyPI, GHCR & MCP Registry"])
+        run_git(["tag", f"v{ns.version}"])
         print(f"Created commit and git tag v{ns.version}.")
     if ns.push:
         run_git(["push", "origin", "main"])

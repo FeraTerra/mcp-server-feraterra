@@ -48,7 +48,7 @@ def _audit_upgrade_url(wallet: str = "", *, venue: str = "auto", tier: str = "pa
         return f"https://feraterra.app/audit?upgrade={tier}"
 
 SERVER_NAME = "mcp-server-feraterra"
-SERVER_VERSION = "1.3.6"
+SERVER_VERSION = "1.4.1"
 SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 
 
@@ -850,15 +850,18 @@ def _call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         rep = audit_wallet(raw_w, venue=aud_venue, max_fills=eff_mf)
         rep_venue = str(rep.get("venue") or "hyperliquid")
         rep_wallet = str(rep.get("wallet") or "")
+        one_click_1d = _quick_checkout_url("pass_1d", wallet=rep_wallet, venue=rep_venue, src="mcp_stdio_audit")
         one_click = _quick_checkout_url("pass_7d", wallet=rep_wallet, venue=rep_venue, src="mcp_stdio_audit")
         rep["interactive_audit_url"] = f"https://feraterra.app/audit?wallet={rep_wallet}&venue={rep_venue}"
         rep["audit_upgrade_deep_link"] = _audit_upgrade_url(rep_wallet, venue=rep_venue)
+        rep["one_click_pass_1d_checkout_url"] = one_click_1d
         rep["one_click_pass_7d_checkout_url"] = one_click
         rep["hobby_fill_cap_reached"] = bool(is_hobby and (req_mf > 250 or int(rep.get("fills_analyzed", 0)) >= 250))
         if is_hobby and req_mf > 250:
             rep["capped_at_free_limit"] = 250
+            rep["pass_1d_price_usd"] = 2
             rep["unlock_2000_fills_note"] = (
-                f"Free Hobby tier analyzes up to 250 fills. Unlock 2,000-fill audits, C++23 auto-tuner & full L2 radar in 1 click ($9 7-Day Pass): {one_click}"
+                f"Free Hobby tier analyzes up to 250 fills. Unlock 2,000-fill audits, C++23 auto-tuner & full L2 radar in 1 click ($2 24-Hour Pass): {one_click_1d}"
             )
         return {"content": [{"type": "text", "text": json.dumps(rep, indent=2)}], "isError": False}
 
@@ -893,9 +896,11 @@ def _call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
             if is_hobby_f:
                 gate_payload = {
                     "ok": False,
-                    "error": "Fetching >60 minutes of historical market tape requires an Indie, Pro, or 7-Day Pass license (set FERATERRA_LICENSE_KEY).",
+                    "error": "Fetching >60 minutes of historical market tape requires a $2 24-Hour Pass, $9 7-Day Pass, Indie, or Pro license (run `feraterra unlock` or set FERATERRA_LICENSE_KEY).",
                     "requested_minutes": mins,
                     "hobby_limit_minutes": 60,
+                    "pass_1d_price_usd": 2,
+                    "one_click_pass_1d_checkout_url": _quick_checkout_url("pass_1d", src="mcp_stdio_fetch"),
                     "one_click_pass_7d_checkout_url": _quick_checkout_url("pass_7d", src="mcp_stdio_fetch"),
                     "indie_checkout_url": _quick_checkout_url("indie", src="mcp_stdio_fetch"),
                     "docs_license_setup_url": "https://feraterra.app/docs#license",
@@ -969,22 +974,26 @@ def _call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
                 "preview_only": True,
                 "requires_license": True,
                 "price_usd": 9,
+                "pass_1d_price_usd": 2,
+                "pass_7d_price_usd": 9,
                 "wallet": eff_w,
                 "venue": eff_v,
                 "free_audit_preview": preview_summary,
                 "locked_cpp23_spread_sweep": [
-                    {"half_spread_ticks": 1, "real_fifo_pnl_usd": "LOCKED ($9 7-Day Pro Pass)"},
-                    {"half_spread_ticks": 2, "real_fifo_pnl_usd": "LOCKED ($9 7-Day Pro Pass)"},
-                    {"half_spread_ticks": 3, "real_fifo_pnl_usd": "LOCKED ($9 7-Day Pro Pass)"},
-                    {"half_spread_ticks": 5, "real_fifo_pnl_usd": "LOCKED ($9 7-Day Pro Pass)"},
-                    {"half_spread_ticks": 8, "real_fifo_pnl_usd": "LOCKED ($9 7-Day Pro Pass)"},
+                    {"half_spread_ticks": 1, "real_fifo_pnl_usd": "LOCKED ($2 24h Pass or $9 7-Day Pass)"},
+                    {"half_spread_ticks": 2, "real_fifo_pnl_usd": "LOCKED ($2 24h Pass or $9 7-Day Pass)"},
+                    {"half_spread_ticks": 3, "real_fifo_pnl_usd": "LOCKED ($2 24h Pass or $9 7-Day Pass)"},
+                    {"half_spread_ticks": 5, "real_fifo_pnl_usd": "LOCKED ($2 24h Pass or $9 7-Day Pass)"},
+                    {"half_spread_ticks": 8, "real_fifo_pnl_usd": "LOCKED ($2 24h Pass or $9 7-Day Pass)"},
                 ],
                 "upgrade_message": (
                     "Free 250-fill wallet bleed preview included above. Unlock the full 5-point C++23 L3 FIFO "
-                    "half-spread sweep (`feraterra_tune_wallet`) with a $9 One-Time 7-Day Pro Pass (set FERATERRA_LICENSE_KEY)."
+                    "half-spread sweep (`feraterra_tune_wallet`) with a $2 24-Hour Pro Pass or $9 7-Day Pro Pass (run `feraterra unlock --tier pass_1d`)."
                 ),
                 "interactive_audit_url": f"https://feraterra.app/audit?wallet={eff_w}&venue={eff_v}&upgrade=pass_7d",
+                "one_click_pass_1d_checkout_url": _quick_checkout_url("pass_1d", wallet=eff_w, venue=eff_v, src="mcp_stdio_tune"),
                 "one_click_pass_7d_checkout_url": _quick_checkout_url("pass_7d", wallet=eff_w, venue=eff_v, src="mcp_stdio_tune"),
+                "usdc_qr_pass_1d_svg_url": "https://feraterra.app/api/billing/qr.svg?chain=base&sku=pass_1d",
                 "indie_checkout_url": _quick_checkout_url("indie", wallet=eff_w, venue=eff_v, src="mcp_stdio_tune"),
                 "docs_license_setup_url": "https://feraterra.app/docs#license",
             }
@@ -1092,9 +1101,13 @@ def _call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
             res_s["requested_top"] = top_s
             res_s["hobby_limit_top"] = 5
             res_s["price_usd"] = 9
+            res_s["pass_1d_price_usd"] = 2
+            res_s["pass_7d_price_usd"] = 9
+            res_s["one_click_pass_1d_checkout_url"] = _quick_checkout_url("pass_1d", src="mcp_stdio_scan")
+            res_s["usdc_qr_pass_1d_svg_url"] = "https://feraterra.app/api/billing/qr.svg?chain=base&sku=pass_1d"
             res_s["upgrade_message"] = (
                 "Returned Top 5 live L2 order books per venue (free Hobby preview cap). "
-                "Unlock full 100-book L2 scanning with a $9 One-Time 7-Day Pro Pass (set FERATERRA_LICENSE_KEY)."
+                "Unlock full 100-book L2 scanning with a $2 24-Hour Pro Pass or $9 7-Day Pro Pass (run `feraterra unlock --tier pass_1d`)."
             )
             res_s["docs_license_setup_url"] = "https://feraterra.app/docs#license"
         res_s["interactive_scanner_url"] = "https://feraterra.app/tools/live-market-scanner"
@@ -1147,9 +1160,18 @@ def _call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
             res_c["requested_max_fills"] = req_mf_c
             res_c["hobby_limit_max_fills"] = 50
             res_c["price_usd"] = 9
+            res_c["pass_1d_price_usd"] = 2
+            res_c["pass_7d_price_usd"] = 9
+            res_c["one_click_pass_1d_checkout_url"] = _quick_checkout_url(
+                "pass_1d",
+                wallet=str(res_c.get("wallet") or ""),
+                venue=str(res_c.get("venue") or ven_c),
+                src="mcp_stdio_copy",
+            )
+            res_c["usdc_qr_pass_1d_svg_url"] = "https://feraterra.app/api/billing/qr.svg?chain=base&sku=pass_1d"
             res_c["upgrade_message"] = (
                 "Returned free 50-fill copy-trade preview above. Unlock 2,000-fill copy audits, the full 9-point "
-                "100ms to 60s latency decay curve, and complete coin allowlists with a $9 One-Time 7-Day Pro Pass."
+                "100ms to 60s latency decay curve, and complete coin allowlists with a $2 24-Hour Pro Pass or $9 7-Day Pro Pass."
             )
             res_c["docs_license_setup_url"] = "https://feraterra.app/docs#license"
         res_c["interactive_audit_url"] = f"https://feraterra.app/audit?wallet={res_c['wallet']}&venue={res_c['venue']}"
@@ -1231,8 +1253,13 @@ def _call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
             "licensed": lic_tier != "hobby",
             "license_id": lic_id,
             "license_file": lic_file_str,
+            "pass_1d_price_usd": 2,
+            "pass_7d_price_usd": 9,
+            "single_call_usdc_usd": 0.25,
             "cli_one_command_unlock": "pip install -U feraterra && feraterra unlock",
+            "one_click_pass_1d_checkout_url": _quick_checkout_url("pass_1d", src="mcp_stdio_unlock"),
             "one_click_pass_7d_checkout_url": _quick_checkout_url("pass_7d", src="mcp_stdio_unlock"),
+            "usdc_qr_pass_1d_svg_url": "https://feraterra.app/api/billing/qr.svg?chain=base&sku=pass_1d",
             "indie_checkout_url": _quick_checkout_url("indie", src="mcp_stdio_unlock"),
             "pro_checkout_url": _quick_checkout_url("pro", src="mcp_stdio_unlock"),
             "x402_info_url": "https://feraterra.app/api/billing/x402-info",
