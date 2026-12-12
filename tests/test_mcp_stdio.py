@@ -78,6 +78,7 @@ class TestFeraTerraMcpStdio(unittest.TestCase):
                     "feraterra_capture_ws_tape",
                     "feraterra_discover_whales",
                     "feraterra_rank_copyable_whales",
+                    "feraterra_live_alpha_radar",
                     "feraterra_unlock_info",
                 ],
             )

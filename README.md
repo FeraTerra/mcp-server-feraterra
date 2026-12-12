@@ -37,6 +37,7 @@ Instead of letting coding agents validate trading bots with naive mid-price fill
 | `feraterra_capture_ws_tape` | Sub-second live WebSocket L2 order-book + trade-print tape recorder writing deterministic `.trace.jsonl` files for C++23 replay and spread optimization. |
 | `feraterra_discover_whales` | Discover real live active Hyperliquid and Polymarket `0x` whales from public venue tapes and leaderboards with account equity and active positions. |
 | `feraterra_rank_copyable_whales` | Live Copy-Alpha Whale Leaderboard ranking active Hyperliquid & Polymarket whales by empirical net follower copy PnL (separating copyable swing whales from maker-rebate traps; Ranks `#4+` free, Top 3 unlocked via `$2` 24-Hour Pass). |
+| `feraterra_live_alpha_radar` | 24/7 Live Alpha, Whale-Conviction & L2-Dislocation Radar combining net-positive whale entries, L2-walked Polymarket bundle arbs, Hyperliquid funding carry, maker-trap warnings, and `feraterra cockpit` basket export. |
 | `feraterra_unlock_info` | Check active license status (`~/.feraterra/license.key`) and return zero-restart `$2` 24-Hour Pro Pass, `$9` 7-Day Pro Pass, `feraterra unlock` CLI, EIP-681 USDC QR SVG, and `$0.25` `x402` USDC options. |
 
 ---

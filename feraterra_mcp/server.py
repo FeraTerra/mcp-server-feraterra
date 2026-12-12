@@ -48,7 +48,7 @@ def _audit_upgrade_url(wallet: str = "", *, venue: str = "auto", tier: str = "pa
         return f"https://feraterra.app/audit?upgrade={tier}"
 
 SERVER_NAME = "mcp-server-feraterra"
-SERVER_VERSION = "1.5.2"
+SERVER_VERSION = "2.0.0"
 SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 
 
@@ -725,6 +725,48 @@ TOOLS: List[Dict[str, Any]] = [
         },
     },
     {
+        "name": "feraterra_live_alpha_radar",
+        "description": (
+            "Compute real-time actionable signals across Hyperliquid Perps and Polymarket CLOB: net-positive copyable "
+            "whale conviction entries, live L2-walked Polymarket bundle arbs, Hyperliquid 7-day funding-carry dislocations, "
+            "and maker-rebate trap warnings. Signals #4+ and trap warnings are free; Top 3 live alpha signals + ready-to-run "
+            "`feraterra cockpit` whale basket unmask with a $2 24-Hour Pass, $9 7-Day Pass, or active license."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "venue": {
+                    "type": "string",
+                    "enum": ["all", "hyperliquid", "polymarket"],
+                    "default": "all",
+                    "description": "Target venue ('all', 'hyperliquid', or 'polymarket').",
+                },
+                "clip_usd": {
+                    "type": "number",
+                    "minimum": 25.0,
+                    "maximum": 100000.0,
+                    "default": 1000.0,
+                    "description": "Target trade clip size in USD.",
+                },
+                "reaction_delay_ms": {
+                    "type": "number",
+                    "minimum": 50.0,
+                    "maximum": 120000.0,
+                    "default": 2000.0,
+                    "description": "Follower reaction lag in milliseconds.",
+                },
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 24,
+                    "default": 12,
+                    "description": "Total ranked signals to return (1..24).",
+                },
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
         "name": "feraterra_unlock_info",
         "description": (
             "Check local Fera Terra license status (`~/.feraterra/license.key` or `FERATERRA_LICENSE_KEY`) and return "
@@ -1309,6 +1351,39 @@ def _call_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
                 "markets with a $2 24-Hour Pro Pass or $9 7-Day Pro Pass (`feraterra unlock --tier pass_1d`)."
             )
         return {"content": [{"type": "text", "text": json.dumps(res_rk, indent=2)}], "isError": False}
+
+    if name == "feraterra_live_alpha_radar":
+        from arenatwin.alpha_radar import compute_live_alpha_radar
+
+        ven_rd = str(arguments.get("venue") or "all").strip().lower()
+        if ven_rd not in ("all", "hyperliquid", "polymarket"):
+            raise ValueError("venue must be 'all', 'hyperliquid', or 'polymarket'.")
+        clip_rd = max(25.0, min(100_000.0, float(arguments.get("clip_usd", 1000.0))))
+        delay_rd = max(50.0, min(120_000.0, float(arguments.get("reaction_delay_ms", 2000.0))))
+        lim_rd = max(1, min(24, int(arguments.get("limit", 12))))
+        is_hobby_rd = True
+        with contextlib.suppress(Exception):
+            _, lim_d = resolve_license()
+            is_hobby_rd = lim_d.tier == "hobby"
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            res_rd = compute_live_alpha_radar(
+                venue=ven_rd,
+                clip_usd=clip_rd,
+                reaction_delay_ms=delay_rd,
+                limit=lim_rd,
+                is_licensed=not is_hobby_rd,
+            )
+        if is_hobby_rd and int(res_rd.get("top_signals_locked") or 0) > 0:
+            res_rd["one_click_pass_1d_checkout_url"] = _quick_checkout_url("pass_1d", src="mcp_stdio_radar")
+            res_rd["one_click_pass_7d_checkout_url"] = _quick_checkout_url("pass_7d", src="mcp_stdio_radar")
+            res_rd["usdc_qr_pass_1d_svg_url"] = "https://feraterra.app/api/billing/qr.svg?chain=base&sku=pass_1d"
+            res_rd["upgrade_message"] = (
+                "Signals #4+ and maker-trap warnings are unmasked above. Unmask Top 3 highest-edge live signals "
+                "and exportable `cockpit_basket` with a $2 24-Hour Pro Pass or $9 7-Day Pro Pass (`feraterra unlock --tier pass_1d`)."
+            )
+        res_rd["local_cockpit_command"] = "pip install -U feraterra && feraterra cockpit --auto-import"
+        return {"content": [{"type": "text", "text": json.dumps(res_rd, indent=2)}], "isError": False}
 
     if name == "feraterra_unlock_info":
         lic_tier = "hobby"
